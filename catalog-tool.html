@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 <title>SEVERUS LIAN Order System</title>
-<meta name="build-version" content="20260914-order-quantity-edit">
+<meta name="build-version" content="20260930-buyer-session-pdf-fix">
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -144,6 +144,26 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
 .order-edit-table .qty-input{width:82px;font-size:14px;font-weight:600;}
 .order-edit-note{padding:11px 13px;margin-bottom:14px;border-radius:var(--rs);background:var(--surface2);color:var(--muted);font-size:12px;line-height:1.7;}
 .order-edit-summary{display:flex;justify-content:flex-end;gap:24px;margin-top:14px;padding:12px 14px;background:var(--accent-l);border-radius:var(--rs);font-size:13px;}
+.order-edit-add{margin-top:16px;padding:13px 14px;border:1px dashed var(--border);border-radius:var(--rs);background:var(--surface);}
+.order-edit-add-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;}
+.order-edit-add-row .form-group{flex:1;min-width:240px;}
+.admin-order-create-config{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px;}
+.admin-order-create-empty{padding:28px 18px;text-align:center;color:var(--hint);border:1px dashed var(--border);border-radius:var(--rs);background:var(--surface);}
+@media(max-width:680px){.admin-order-create-config{grid-template-columns:1fr;}}
+.admin-order-products{display:flex;flex-direction:column;gap:7px;min-width:285px;}
+.admin-order-product{display:grid;grid-template-columns:54px minmax(145px,1fr) auto;gap:9px;align-items:center;padding:7px;background:var(--surface);border:1px solid var(--border);border-radius:var(--rs);}
+.admin-order-product-img{width:54px;height:54px;object-fit:cover;border-radius:5px;display:block;background:var(--surface2);}
+.admin-order-product-img-ph{width:54px;height:54px;border-radius:5px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:18px;}
+.admin-order-product-name{font-size:13px;font-weight:600;line-height:1.35;color:var(--text);}
+.admin-order-product-sub{font-size:10px;color:var(--hint);line-height:1.35;margin-top:2px;}
+.admin-order-product-meta{font-family:var(--mono);font-size:10px;color:var(--hint);margin-top:4px;}
+.admin-order-product-qty{min-width:42px;text-align:center;padding:5px 8px;border-radius:20px;background:var(--accent-l);color:var(--accent-d);font-size:12px;font-weight:700;white-space:nowrap;}
+.order-status-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}
+.order-status-badge.pending{background:var(--warn-bg);color:var(--warn);}
+.order-status-badge.shipped{background:var(--ok-bg);color:var(--ok);}
+.order-status-badge.cancelled{background:var(--err-bg);color:var(--err);}
+.sales-rank{display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;border-radius:50%;background:var(--surface2);color:var(--accent-d);font-weight:700;}
+.sales-rank.top{background:var(--accent);color:#fff;}
 
 /* catalog */
 .export-config{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin-bottom:16px;}
@@ -230,8 +250,17 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
   #pdf-print-area{padding:16px;}
 }
 .pdf-doc{font-family:'Noto Sans TC',sans-serif;font-size:12px;color:#1a1917;background:#fff;padding:24px;}
-.pdf-doc h2{font-size:18px;font-weight:600;margin-bottom:4px;}
+.pdf-doc h2{font-size:18px;font-weight:600;margin:0 0 16px;text-align:center;letter-spacing:.3px;}
+.pdf-doc .pdf-title-en{font-size:12px;font-weight:500;color:#706e68;margin-left:7px;letter-spacing:.2px;}
 .pdf-doc .pdf-meta{font-size:11px;color:#706e68;margin-bottom:20px;}
+.pdf-doc .pdf-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #e0ded7;border-radius:7px;overflow:hidden;background:#faf9f6;}
+.pdf-doc .pdf-meta-item{padding:10px 14px;text-align:center;min-width:0;border-bottom:1px solid #e0ded7;}
+.pdf-doc .pdf-meta-item:nth-child(odd){border-right:1px solid #e0ded7;}
+.pdf-doc .pdf-meta-item:nth-last-child(-n+2){border-bottom:none;}
+.pdf-doc .pdf-meta-label{font-size:9px;font-weight:600;color:#8d877e;letter-spacing:.25px;margin-bottom:3px;white-space:nowrap;}
+.pdf-doc .pdf-meta-label-en{font-size:8px;font-weight:400;margin-left:4px;}
+.pdf-doc .pdf-meta-value{font-size:11px;font-weight:500;color:#35332f;line-height:1.45;overflow-wrap:anywhere;}
+.pdf-doc .pdf-meta-status{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;}
 .pdf-doc table{width:100%;border-collapse:collapse;font-size:11px;}
 .pdf-doc th{background:#f0efe9;padding:7px 9px;text-align:left;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid #e0ded7;}
 .pdf-doc td{padding:8px 9px;border-bottom:1px solid #e0ded7;vertical-align:top;}
@@ -280,7 +309,8 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
     <div class="nav-section">
       <div class="nav-lbl">管理</div>
       <div class="nav-item active" onclick="showPage('products',this)"><span>📋</span> 商品清單</div>
-      <div class="nav-item" id="nav-orders" onclick="showPage('orders',this)"><span>📦</span> 訂單與統計 <span id="order-pending-badge" style="display:none;margin-left:auto;background:var(--err);color:#fff;border-radius:999px;min-width:20px;height:20px;padding:0 6px;align-items:center;justify-content:center;font-size:11px;font-weight:700;">0</span></div>
+      <div class="nav-item" id="nav-orders" onclick="showPage('orders',this)"><span>📦</span> 訂單 <span id="order-pending-badge" style="display:none;margin-left:auto;background:var(--err);color:#fff;border-radius:999px;min-width:20px;height:20px;padding:0 6px;align-items:center;justify-content:center;font-size:11px;font-weight:700;">0</span></div>
+      <div class="nav-item" id="nav-sales" onclick="showPage('sales',this)"><span>📊</span> 銷售統計</div>
       <div class="nav-item" onclick="showPage('categories',this)"><span>🏷️</span> 分類管理</div>
       <div class="nav-item" onclick="showPage('settings',this)"><span>⚙️</span> 設定</div>
     </div>
@@ -312,16 +342,25 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
         <div class="product-grid" id="product-grid"></div>
       </div>
     </div>
-    <!-- settings page -->
+    <!-- orders page -->
     <div id="sup-page-orders" class="page">
-      <div class="topbar"><div class="topbar-title">訂單與統計</div><div class="topbar-actions"><button class="btn" onclick="loadOrders()">↻ 重新整理</button></div></div>
+      <div class="topbar"><div class="topbar-title">訂單</div><div class="topbar-actions"><button class="btn" onclick="loadOrders()">↻ 重新整理</button><button class="btn btn-primary" onclick="openAdminOrderCreateModal()">＋ 手動新增訂單</button></div></div>
       <div class="content">
-        <div class="export-config"><div class="export-row"><div class="export-field"><label class="form-label">開始日期</label><input class="form-input" type="date" id="order-date-from" onchange="renderOrderStats()"></div><div class="export-field"><label class="form-label">結束日期</label><input class="form-input" type="date" id="order-date-to" onchange="renderOrderStats()"></div><button class="btn" onclick="clearOrderDates()">全部期間</button></div></div>
-        <div id="order-stats-summary" class="stats-bar" style="margin:16px 0;"></div>
-        <div class="settings-section"><div class="settings-title">商品下單數量統計</div><div id="order-product-stats"></div></div>
+        <div id="order-status-summary" class="stats-bar"></div>
         <div class="settings-section"><div class="settings-title">訂單紀錄</div><div id="orders-list"></div></div>
       </div>
     </div>
+    <!-- sales statistics page -->
+    <div id="sup-page-sales" class="page">
+      <div class="topbar"><div class="topbar-title">銷售統計</div><div class="topbar-actions"><button class="btn" onclick="loadOrders()">↻ 重新整理</button></div></div>
+      <div class="content">
+        <div class="export-config"><div class="export-row"><div class="export-field"><label class="form-label">開始日期</label><input class="form-input" type="date" id="order-date-from" onchange="renderOrderStats()"></div><div class="export-field"><label class="form-label">結束日期</label><input class="form-input" type="date" id="order-date-to" onchange="renderOrderStats()"></div><button class="btn" onclick="clearOrderDates()">全部期間</button></div></div>
+        <div id="order-stats-summary" class="stats-bar" style="margin:16px 0;"></div>
+        <div class="settings-section"><div class="settings-title">前五名銷售商品（依銷售金額）</div><div id="top-sales-products"></div></div>
+        <div class="settings-section"><div class="settings-title">商品下單數量統計</div><div id="order-product-stats"></div></div>
+      </div>
+    </div>
+    <!-- settings page -->
     <div id="sup-page-settings" class="page">
       <div class="topbar"><div class="topbar-title">設定</div>
         <div class="topbar-actions"><button class="btn btn-primary" onclick="saveSettings()">儲存設定</button></div></div>
@@ -663,13 +702,38 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
       <button class="modal-close" onclick="closeOrderEditModal()">✕</button>
     </div>
     <div class="modal-body">
-      <div class="order-edit-note">增加數量會扣除庫存；減少數量會回補庫存。數量設為 0 會從訂單移除該品項，整張訂單至少需保留 1 件商品。</div>
+      <div class="order-edit-note">可調整原有數量，也可以追加其他商品。增加或追加會扣除庫存；減少會回補庫存。數量設為 0 會移除該品項，整張訂單至少需保留 1 件商品。</div>
       <div id="order-edit-body"></div>
+      <div id="order-edit-add" class="order-edit-add"></div>
       <div class="order-edit-summary" id="order-edit-summary"></div>
     </div>
     <div class="modal-footer">
       <button class="btn" onclick="closeOrderEditModal()">取消</button>
       <button class="btn btn-primary" id="order-edit-save" onclick="saveOrderItemQuantities(this)">儲存並同步庫存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Admin Manual Order Create Modal -->
+<div class="modal-overlay hidden" id="admin-order-create-modal">
+  <div class="modal" style="max-width:900px;">
+    <div class="modal-header">
+      <div class="modal-title">＋ 手動新增訂單</div>
+      <button class="modal-close" onclick="closeAdminOrderCreateModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="order-edit-note">選擇通路與商品後建立正式訂單。訂單會成為「待出貨」並立即扣除庫存；若該通路已有待出貨訂單，系統將禁止重複建立。</div>
+      <div class="admin-order-create-config">
+        <div class="form-group"><label class="form-label">通路商</label><select class="form-select" id="admin-order-channel" onchange="adminOrderCreateChannelChanged()"></select></div>
+        <div class="form-group"><label class="form-label">訂單幣別</label><select class="form-select" id="admin-order-currency" onchange="renderAdminOrderCreateItems()"></select></div>
+      </div>
+      <div id="admin-order-create-add" class="order-edit-add"></div>
+      <div id="admin-order-create-items" style="margin-top:16px;"></div>
+      <div class="order-edit-summary" id="admin-order-create-summary"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeAdminOrderCreateModal()">取消</button>
+      <button class="btn btn-primary" id="admin-order-create-save" onclick="saveAdminCreatedOrder(this)">建立訂單並扣除庫存</button>
     </div>
   </div>
 </div>
@@ -871,7 +935,7 @@ let settings = {
   ]
 };
 let editingId=null, currentImg=null, currentImgFile=null;
-let buyerChannel=null, orderQtys={}, orders=[], savedOrderSignature='', savedOrderInfo=null, supplierAccessToken='', buyerAccessToken='', editingOrderId='';
+let buyerChannel=null, orderQtys={}, orders=[], savedOrderSignature='', savedOrderInfo=null, supplierAccessToken='', buyerAccessToken='', buyerSessionExpiresAt='', buyerReauthPending=false, editingOrderId='', editingOrderItems=[], adminNewOrderItems=[];
 let currentCats=[];   // tags being edited in modal
 let activeCatFilter=''; // '' = all
 let dragSrcId=null;
@@ -1051,10 +1115,15 @@ async function buyerLogin(){
   if(!code){document.getElementById('buyer-err').textContent='請輸入通路商專屬代碼';return;}
   const {data,error}=await sbClient.functions.invoke('access-login',{body:{role:'buyer',secret:code}});
   if(error||data?.error||!data?.accessToken){document.getElementById('buyer-err').textContent='找不到此代碼，請確認後再試';return;}
+  const previousChannelCode=String(buyerChannel?.code||'').toUpperCase();
+  const preserveDraft=buyerReauthPending&&previousChannelCode===code;
   buyerAccessToken=data.accessToken;
+  buyerSessionExpiresAt=data.expiresAt||'';
   const ch=settings.channels.find(c=>(c.code||'').toUpperCase()===code)||data.channel;
   if(ch){
-    buyerChannel=ch; orderQtys={};
+    buyerChannel=ch;
+    if(!preserveDraft)orderQtys={};
+    buyerReauthPending=false;
     buyerLang=ch.lang || (code==='B2B' ? 'en' : 'zh');
     document.getElementById('gate').style.display='none';
     document.getElementById('app-buyer').style.display='flex';
@@ -1070,8 +1139,10 @@ async function buyerLogin(){
     });
   } else { document.getElementById('buyer-err').textContent='找不到此代碼，請確認後再試'; }
 }
-async function logout(){
+async function logout(preserveBuyerDraft=false){
   supplierAccessToken=''; buyerAccessToken='';
+  buyerSessionExpiresAt='';
+  if(!preserveBuyerDraft){buyerReauthPending=false;buyerChannel=null;orderQtys={};savedOrderInfo=null;savedOrderSignature='';}
   stopAutoUpload(); // stop auto upload on logout
   document.getElementById('app-supplier').style.display='none';
   document.getElementById('app-buyer').style.display='none';
@@ -1092,7 +1163,7 @@ function showPage(page,el){
   if(page==='settings'){renderSettingsForms(); document.getElementById('set-brand').value=settings.brand||''; document.getElementById('set-admin-email').value=settings.adminEmail||''; document.getElementById('set-supplier-code').placeholder=settings.supplierCode?`目前：${settings.supplierCode}`:'例：SUP2025'; const th=document.getElementById('set-threshold'); if(th) th.value=settings.stockThreshold||10; updateSyncStatus();}
   if(page==='export'){populateExportSelects(); renderCatalog();}
   if(page==='categories'){renderCategoryManagePage();}
-  if(page==='orders'){loadOrders();}
+  if(page==='orders'||page==='sales'){loadOrders();}
 }
 
 // ── PRODUCTS ──
@@ -2072,16 +2143,44 @@ function orderPayload(){
   const curr=getBCurr(),ch=buyerChannel;
   return products.filter(p=>(orderQtys[p.id]||0)>0).map(p=>({productId:p.id,qty:orderQtys[p.id],unitAmount:calcProductPrice(p,ch,curr).displayAmt,unitTwd:calcFinal(getBaseTwd(p,ch),ch)}));
 }
+function orderFlowError(code,message=''){
+  const error=new Error(message||code||'ORDER_FAILED');
+  error.code=code||'ORDER_FAILED';
+  return error;
+}
+async function getFunctionErrorCode(data,error){
+  if(data?.error)return String(data.error);
+  const response=error?.context;
+  if(response&&typeof response.clone==='function'){
+    try{const payload=await response.clone().json();if(payload?.error)return String(payload.error);}catch(_e){}
+  }
+  return String(error?.message||'ORDER_FAILED');
+}
 async function ensureOrderSaved(){
   const items=orderPayload(); const signature=JSON.stringify(items)+getBCurr().code+buyerChannel.code;
   if(savedOrderInfo&&savedOrderSignature===signature) return savedOrderInfo;
+  if(!buyerAccessToken||(buyerSessionExpiresAt&&Date.now()>=new Date(buyerSessionExpiresAt).getTime()))throw orderFlowError('LOGIN_REQUIRED');
   const {data,error}=await sbClient.functions.invoke('create-order',{body:{accessToken:buyerAccessToken,channelCode:buyerChannel.code,currencyCode:getBCurr().code,language:buyerLang,items}});
-  if(error||data?.error) throw new Error(data?.error||error.message);
+  if(error||data?.error){const code=await getFunctionErrorCode(data,error);throw orderFlowError(code,error?.message||code);}
   savedOrderSignature=signature;savedOrderInfo=data.order;await loadFromSupabase(buyerAccessToken);return savedOrderInfo;
 }
 function orderSaveErrorMessage(e){
-  const msg=String(e?.message||e||'');
-  return msg.includes('PENDING_ORDER_EXISTS')?t('pending_order_exists'):msg;
+  const code=String(e?.code||e?.message||e||'');
+  if(code.includes('PENDING_ORDER_EXISTS'))return t('pending_order_exists');
+  if(code.includes('LOGIN_REQUIRED'))return ({zh:'登入已逾期，請重新輸入通路代碼。已填寫的商品數量會保留。',en:'Your session has expired. Please sign in again. Your order quantities will be kept.',ja:'ログインの有効期限が切れました。再度ログインしてください。入力した数量は保持されます。',ko:'로그인 세션이 만료되었습니다. 다시 로그인해 주세요. 입력한 수량은 유지됩니다.'}[buyerLang]||'登入已逾期，請重新登入。');
+  if(code.includes('INSUFFICIENT_STOCK'))return t('out_of_stock_alert');
+  return ({zh:'訂單送出失敗，請重新整理後再試；若仍失敗請聯絡供應商。',en:'The order could not be submitted. Please refresh and try again, or contact the supplier.',ja:'注文を送信できませんでした。再読み込みして再試行するか、仕入先に連絡してください。',ko:'주문을 전송할 수 없습니다. 새로고침 후 다시 시도하거나 공급업체에 문의해 주세요.'}[buyerLang]||code);
+}
+async function handleOrderSaveFailure(error){
+  const code=String(error?.code||error?.message||error||'');
+  alert(orderSaveErrorMessage(error));
+  if(!code.includes('LOGIN_REQUIRED'))return;
+  buyerReauthPending=true;
+  document.getElementById('order-modal').classList.add('hidden');
+  await logout(true);
+  const buyerTab=document.querySelector('.gate-tab[onclick*="buyer"]');
+  if(buyerTab)switchTab('buyer',buyerTab);
+  document.getElementById('buyer-err').textContent=({zh:'登入已逾期，重新登入後可繼續剛才的訂單。',en:'Session expired. Sign in again to continue your order.',ja:'ログイン期限が切れました。再ログインすると注文を続けられます。',ko:'로그인이 만료되었습니다. 다시 로그인하면 주문을 계속할 수 있습니다.'}[buyerLang]||'請重新登入後繼續訂單。');
 }
 async function deductStock(){
   const lines=products.filter(p=>(orderQtys[p.id]||0)>0);
@@ -2224,7 +2323,7 @@ async function exportOrderXlsx(){
     alert(t('out_of_stock_alert'));
     return;
   }
-  try{await ensureOrderSaved();}catch(e){alert(orderSaveErrorMessage(e));return;}
+  try{await ensureOrderSaved();}catch(e){await handleOrderSaveFailure(e);return;}
   const curr=getBCurr(),ch=buyerChannel,L=I18N[buyerLang]||I18N.zh;
   const isEn=buyerLang==='en';
   const isForeign=curr.code!=='TWD';
@@ -2560,8 +2659,9 @@ async function captureToPdf(element, filename, btn){
   try {
     const JsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
     if(!JsPDF || !window.html2canvas){
-      alert('PDF 程式庫載入中，請稍後再按一次');
+      const usePrint=confirm('PDF 下載元件未能載入。\n\n請先確認網路連線並重新整理；或按「確定」開啟列印視窗，再選擇「儲存為 PDF」。');
       if(btn){ btn.textContent=orig; btn.disabled=false; }
+      if(usePrint)window.print();
       return;
     }
     const inner = element.querySelector('div') || element;
@@ -2712,7 +2812,7 @@ async function exportOrderPdf(){
     alert(t('out_of_stock_alert'));
     return;
   }
-  try{await ensureOrderSaved();}catch(e){alert(orderSaveErrorMessage(e));return;}
+  try{await ensureOrderSaved();}catch(e){await handleOrderSaveFailure(e);return;}
   const lines=products.filter(p=>(orderQtys[p.id]||0)>0);
   if(!lines.length){alert(t('confirm_no_qty'));return;}
   const ch=buyerChannel, curr=getBCurr();
@@ -2875,14 +2975,139 @@ function orderActionButtons(o){
   if(o.status==='shipped') return `${pdf}<br><button class="btn btn-sm btn-danger" style="margin-top:5px;" onclick="setOrderStatus('${o.id}','cancelled')">取消出貨並回補庫存</button>`;
   return pdf;
 }
+function adminOrderCreateContext(){
+  const channelCode=document.getElementById('admin-order-channel')?.value||'';
+  const currencyCode=document.getElementById('admin-order-currency')?.value||'';
+  const channel=(settings.channels||[]).find(c=>String(c.code||'').toUpperCase()===String(channelCode).toUpperCase())||null;
+  const currency=(settings.currencies||[]).find(c=>String(c.code||'').toUpperCase()===String(currencyCode).toUpperCase())||null;
+  return {channel,currency};
+}
+function openAdminOrderCreateModal(){
+  const channels=(settings.channels||[]).filter(c=>String(c.code||'').trim());
+  if(!channels.length){alert('請先在設定中建立至少一個通路商');return;}
+  if(!products.length){alert('目前沒有可加入訂單的商品');return;}
+  adminNewOrderItems=[];
+  const channelSelect=document.getElementById('admin-order-channel');
+  channelSelect.innerHTML=channels.map(c=>`<option value="${x(c.code)}">${x(c.name||c.code)}（${x(c.code)}）</option>`).join('');
+  document.getElementById('admin-order-create-modal').classList.remove('hidden');
+  adminOrderCreateChannelChanged();
+}
+function closeAdminOrderCreateModal(){
+  adminNewOrderItems=[];
+  document.getElementById('admin-order-create-modal').classList.add('hidden');
+}
+function adminOrderCreateChannelChanged(){
+  const channelCode=document.getElementById('admin-order-channel')?.value||'';
+  const channel=(settings.channels||[]).find(c=>String(c.code||'').toUpperCase()===String(channelCode).toUpperCase());
+  const currencySelect=document.getElementById('admin-order-currency');
+  const currencies=(settings.currencies||[]).filter(c=>String(c.code||'').trim()&&Number(c.rate)>0);
+  currencySelect.innerHTML=currencies.map(c=>`<option value="${x(c.code)}">${x(c.name||c.code)}（${x(c.code)}）</option>`).join('');
+  const preferred=String(channel?.defaultCurrency||'TWD').toUpperCase();
+  if(currencies.some(c=>String(c.code).toUpperCase()===preferred))currencySelect.value=preferred;
+  renderAdminOrderCreateItems();
+}
+function addProductToAdminOrder(){
+  const select=document.getElementById('admin-order-product-select');
+  const product=products.find(p=>String(p.id)===String(select?.value||''));
+  if(!product){alert('請先選擇商品');return;}
+  if(isOutOfStock(product)){alert('此商品目前無庫存，無法加入訂單');return;}
+  if(adminNewOrderItems.some(i=>String(i.productId)===String(product.id))){alert('此商品已在訂單中');return;}
+  adminNewOrderItems.push({productId:String(product.id),qty:1});
+  renderAdminOrderCreateItems();
+}
+function removeProductFromAdminOrder(index){
+  adminNewOrderItems.splice(index,1);
+  renderAdminOrderCreateItems();
+}
+function adminNewOrderQtyChanged(index,input){
+  const product=products.find(p=>String(p.id)===String(adminNewOrderItems[index]?.productId));
+  let qty=Math.max(1,Math.floor(Number(input.value)||1));
+  if(product?.stock!=null)qty=Math.min(qty,Math.max(1,Number(product.stock||0)));
+  input.value=qty;
+  if(adminNewOrderItems[index])adminNewOrderItems[index].qty=qty;
+  renderAdminOrderCreateSummary();
+}
+function renderAdminOrderCreateItems(){
+  const {channel,currency}=adminOrderCreateContext(),included=new Set(adminNewOrderItems.map(i=>String(i.productId)));
+  const available=products.filter(p=>!included.has(String(p.id)));
+  document.getElementById('admin-order-create-add').innerHTML=`<div class="order-edit-add-row"><div class="form-group"><label class="form-label">加入商品</label><select class="form-select" id="admin-order-product-select"><option value="">選擇中文商品名稱或條碼…</option>${available.map(p=>`<option value="${x(String(p.id))}" ${isOutOfStock(p)?'disabled':''}>${x(p.name||p.nameEn||'未命名商品')}${p.nameEn&&p.nameEn!==p.name?'｜'+x(p.nameEn):''}${p.barcode?'｜'+x(p.barcode):''}${p.stock!=null?'｜庫存 '+Number(p.stock):''}${isOutOfStock(p)?'（無庫存）':''}</option>`).join('')}</select></div><button class="btn" type="button" onclick="addProductToAdminOrder()">＋ 加入商品</button></div>`;
+  const body=document.getElementById('admin-order-create-items');
+  if(!adminNewOrderItems.length){body.innerHTML='<div class="admin-order-create-empty">尚未加入商品</div>';renderAdminOrderCreateSummary();return;}
+  body.innerHTML=`<div style="overflow-x:auto;"><table class="order-edit-table"><thead><tr><th style="width:66px;">縮圖</th><th>商品名稱</th><th>條碼 / SKU</th><th>庫存</th><th>單價</th><th>數量</th><th></th></tr></thead><tbody>${adminNewOrderItems.map((item,index)=>{
+    const p=products.find(v=>String(v.id)===String(item.productId))||{},price=channel&&currency?calcProductPrice(p,channel,currency).displayAmt:0;
+    const image=p.img?`<img class="admin-order-product-img" src="${x(p.img)}" crossorigin="anonymous" referrerpolicy="no-referrer" alt="">`:'<div class="admin-order-product-img-ph">📦</div>';
+    const max=p.stock==null?'':`max="${Math.max(0,Number(p.stock||0))}"`;
+    return `<tr><td>${image}</td><td><div class="admin-order-product-name">${x(p.name||p.nameEn||'—')}</div>${p.nameEn&&p.nameEn!==p.name?`<div class="admin-order-product-sub">${x(p.nameEn)}</div>`:''}</td><td class="bc">${x(p.barcode||'—')}</td><td>${p.stock==null?'未限制':Number(p.stock).toLocaleString()}</td><td><strong>${x(currency?.code||'')} ${Number(price||0).toLocaleString(undefined,{maximumFractionDigits:2})}</strong></td><td><input class="qty-input" style="width:78px;" type="number" min="1" step="1" ${max} value="${Number(item.qty||1)}" onchange="adminNewOrderQtyChanged(${index},this)"></td><td><button class="btn btn-sm btn-danger" type="button" onclick="removeProductFromAdminOrder(${index})">移除</button></td></tr>`;
+  }).join('')}</tbody></table></div>`;
+  renderAdminOrderCreateSummary();
+}
+function renderAdminOrderCreateSummary(){
+  const {channel,currency}=adminOrderCreateContext();
+  let qty=0,total=0,totalTwd=0;
+  adminNewOrderItems.forEach(item=>{const p=products.find(v=>String(v.id)===String(item.productId));if(!p||!channel||!currency)return;const n=Number(item.qty||0),price=calcProductPrice(p,channel,currency);qty+=n;total+=Number(price.displayAmt||0)*n;totalTwd+=Number(calcFinal(getBaseTwd(p,channel),channel)||0)*n;});
+  document.getElementById('admin-order-create-summary').innerHTML=`<span>商品種類：<strong>${adminNewOrderItems.length}</strong></span><span>總件數：<strong>${qty}</strong></span><span>訂單金額：<strong>${x(currency?.code||'—')} ${total.toLocaleString(undefined,{maximumFractionDigits:2})}</strong>${currency?.code&&currency.code!=='TWD'?` <small>（NT$ ${Math.round(totalTwd).toLocaleString()}）</small>`:''}</span>`;
+}
+async function saveAdminCreatedOrder(btn){
+  const {channel,currency}=adminOrderCreateContext();
+  if(!channel||!currency){alert('請選擇有效的通路與幣別');return;}
+  if(!adminNewOrderItems.length){alert('請至少加入一項商品');return;}
+  const items=[];
+  for(const item of adminNewOrderItems){
+    const p=products.find(v=>String(v.id)===String(item.productId)),qty=Number(item.qty||0);
+    if(!p||!Number.isInteger(qty)||qty<1){alert('商品數量必須是正整數');return;}
+    if(p.stock!=null&&qty>Number(p.stock)){alert(`${p.name||p.nameEn} 的數量超過目前庫存`);return;}
+    const price=calcProductPrice(p,channel,currency);
+    items.push({productId:String(p.id),qty,unitAmount:Number(price.displayAmt.toFixed(4)),unitTwd:Number(calcFinal(getBaseTwd(p,channel),channel).toFixed(4))});
+  }
+  if(!confirm(`確認為「${channel.name||channel.code}」建立待出貨訂單，並立即扣除庫存？`))return;
+  const oldText=btn.textContent;btn.disabled=true;btn.textContent='建立中…';
+  try{
+    const {data,error}=await sbClient.functions.invoke('admin-orders',{body:{action:'create',accessToken:supplierAccessToken,channelCode:channel.code,currencyCode:currency.code,language:channel.lang||'en',items}});
+    if(error||data?.error){
+      const code=String(data?.error||error?.message||'');
+      if(code.includes('PENDING_ORDER_EXISTS'))throw new Error('此通路目前已有待出貨訂單，完成出貨或取消後才能再建立');
+      if(code.includes('INSUFFICIENT_STOCK'))throw new Error('部分商品庫存不足，請重新整理後再試');
+      throw new Error('訂單建立失敗，請重新整理後再試');
+    }
+    closeAdminOrderCreateModal();
+    await loadOrders(true);await loadFromSupabase(supplierAccessToken);renderProducts();
+    showToast(`✅ 訂單 ${data?.order?.orderNo||''} 已建立並扣除庫存`);
+  }catch(e){alert(e.message||'訂單建立失敗');}
+  finally{btn.disabled=false;btn.textContent=oldText;}
+}
+const ORDER_DOC_TEXT={
+  en:{title:'Purchase Order',orderNo:'Order No.',channel:'Channel',date:'Order Date',status:'Status',currency:'Currency',product:'Product',barcode:'Barcode / SKU',unit:'Unit Price',qty:'Qty',subtotal:'Subtotal',total:'Order Total',pending:'Pending shipment',shipped:'Shipped',cancelled:'Cancelled'},
+  zh:{title:'採購訂單',orderNo:'訂單編號',channel:'通路商',date:'下單時間',status:'狀態',currency:'貨幣',product:'商品名稱',barcode:'條碼 / SKU',unit:'單價',qty:'數量',subtotal:'小計',total:'訂單總額',pending:'待出貨',shipped:'已出貨',cancelled:'已取消'},
+  ja:{title:'発注書',orderNo:'注文番号',channel:'販売チャネル',date:'注文日時',status:'ステータス',currency:'通貨',product:'商品名',barcode:'バーコード / SKU',unit:'単価',qty:'数量',subtotal:'小計',total:'注文合計',pending:'出荷待ち',shipped:'出荷済み',cancelled:'キャンセル済み'},
+  ko:{title:'구매 주문서',orderNo:'주문 번호',channel:'판매 채널',date:'주문 일시',status:'상태',currency:'통화',product:'상품명',barcode:'바코드 / SKU',unit:'단가',qty:'수량',subtotal:'소계',total:'주문 합계',pending:'배송 대기',shipped:'배송 완료',cancelled:'취소됨'}
+};
+function getOrderDocumentLanguage(o){
+  const ch=(settings.channels||[]).find(c=>String(c.code||'').toUpperCase()===String(o.channel_code||'').toUpperCase());
+  return ch?.lang||o.language||'en';
+}
+function orderDocLabel(lang,key){
+  const native=(ORDER_DOC_TEXT[lang]||ORDER_DOC_TEXT.en)[key]||ORDER_DOC_TEXT.en[key]||key;
+  const english=ORDER_DOC_TEXT.en[key]||key;
+  return lang==='en'?x(english):`${x(native)}<br><span style="font-size:8px;font-weight:400;color:#8d877e;text-transform:none;letter-spacing:0;">${x(english)}</span>`;
+}
+function orderMetaLabel(lang,key){
+  const native=(ORDER_DOC_TEXT[lang]||ORDER_DOC_TEXT.en)[key]||ORDER_DOC_TEXT.en[key]||key,english=ORDER_DOC_TEXT.en[key]||key;
+  return lang==='en'?x(english):`${x(native)}<span class="pdf-meta-label-en">/ ${x(english)}</span>`;
+}
 function buildAdminOrderPdfHtml(o){
-  const isEn=o.language!=='zh',code=o.currency_code||'TWD';
-  const sym={TWD:'NT$',JPY:'¥',KRW:'₩',USD:'$',EUR:'€',GBP:'£'}[code]||(code+' ');
+  const lang=getOrderDocumentLanguage(o),T=ORDER_DOC_TEXT[lang]||ORDER_DOC_TEXT.en,code=o.currency_code||'TWD';
+  const sym={TWD:'NT$',JPY:'¥',KRW:'₩',USD:'$',EUR:'€',GBP:'£'}[code]||(code+' '),productMap=Object.fromEntries(products.map(p=>[String(p.id),p]));
   const money=v=>sym+Number(v||0).toLocaleString(undefined,{maximumFractionDigits:2});
-  const rows=(o.items||[]).map(i=>`<tr><td>${x(isEn?(i.nameEn||i.name):(i.name||i.nameEn))}</td><td>${x(i.barcode||'—')}</td><td>${money(i.unitAmount)}</td><td style="text-align:center;">${Number(i.qty||0)}</td><td class="price">${money(i.subtotal!=null?i.subtotal:Number(i.unitAmount||0)*Number(i.qty||0))}${code!=='TWD'?`<br><span class="twd">NT$ ${Math.round(Number(i.subtotalTwd||0)).toLocaleString()}</span>`:''}</td></tr>`).join('');
-  const status=o.status==='pending'?(isEn?'Pending shipment':'待出貨'):o.status==='shipped'?(isEn?'Shipped':'已出貨'):(isEn?'Cancelled':'已取消');
-  const total=money(o.total_amount),totalTwd=`NT$ ${Math.round(Number(o.total_twd||0)).toLocaleString()}`;
-  return `<div class="pdf-doc"><h2>${settings.brand?x(settings.brand)+' — ':''}${isEn?'Purchase Order':'採購訂單'}</h2><div class="pdf-meta">${isEn?'Order No.':'訂單編號'}：${x(o.order_no)}<br>${isEn?'Channel':'通路商'}：${x(o.channel_name)}${o.buyer_email?` &lt;${x(o.buyer_email)}&gt;`:''}<br>${isEn?'Date':'下單時間'}：${new Date(o.created_at).toLocaleString(isEn?'en-US':'zh-TW')}<br>${isEn?'Status':'狀態'}：${status} &nbsp;|&nbsp; ${isEn?'Currency':'貨幣'}：${x(code)}</div><table><thead><tr><th>${isEn?'Product':'商品名稱'}</th><th>${isEn?'Barcode / SKU':'條碼 / SKU'}</th><th>${isEn?'Unit Price':'單價'}</th><th style="text-align:center;">${isEn?'Qty':'數量'}</th><th>${isEn?'Subtotal':'小計'}</th></tr></thead><tbody>${rows}<tr class="grand"><td colspan="4" style="text-align:right;">${isEn?'Order Total':'訂單總額'}</td><td>${total}${code!=='TWD'?`<br><span class="twd">${totalTwd}</span>`:''}</td></tr></tbody></table><div class="footer">${x(settings.brand||'SEVERUS LIAN')} · ${x(o.order_no)}</div></div>`;
+  const rows=(o.items||[]).map(i=>{
+    const p=productMap[String(i.productId)]||{},img=i.img||p.img||'',primary=lang==='zh'?(i.name||i.nameEn):(i.nameEn||i.name),secondary=lang==='zh'?i.nameEn:i.name;
+    const imgCell=img?`<td style="padding:5px;"><img src="${x(img)}" crossorigin="anonymous" referrerpolicy="no-referrer" style="width:54px;height:54px;object-fit:cover;border-radius:4px;display:block;"></td>`:`<td style="padding:5px;"><div style="width:54px;height:54px;background:#f0efe9;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:18px;">📦</div></td>`;
+    return `<tr>${imgCell}<td><strong>${x(primary||'—')}</strong>${secondary&&secondary!==primary?`<br><span style="font-size:9px;color:#8d877e;">${x(secondary)}</span>`:''}</td><td>${x(i.barcode||'—')}</td><td>${money(i.unitAmount)}</td><td style="text-align:center;">${Number(i.qty||0)}</td><td class="price">${money(i.subtotal!=null?i.subtotal:Number(i.unitAmount||0)*Number(i.qty||0))}${code!=='TWD'?`<br><span class="twd">NT$ ${Math.round(Number(i.subtotalTwd||0)).toLocaleString()}</span>`:''}</td></tr>`;
+  }).join('');
+  const statusNative=T[o.status]||T.cancelled,status=lang==='en'?x(statusNative):`${x(statusNative)} <span style="font-size:9px;color:#8d877e;">${x(ORDER_DOC_TEXT.en[o.status]||'')}</span>`;
+  const total=money(o.total_amount),totalTwd=`NT$ ${Math.round(Number(o.total_twd||0)).toLocaleString()}`,locale={zh:'zh-TW',ja:'ja-JP',ko:'ko-KR',en:'en-US'}[lang]||'en-US';
+  const titleNative=T.title||ORDER_DOC_TEXT.en.title,title=lang==='en'?x(titleNative):`${x(titleNative)}<span class="pdf-title-en">${x(ORDER_DOC_TEXT.en.title)}</span>`;
+  const channelValue=`${x(o.channel_name)}${o.buyer_email?` &lt;${x(o.buyer_email)}&gt;`:''}`;
+  return `<div class="pdf-doc"><h2>${settings.brand?x(settings.brand)+' — ':''}${title}</h2><div class="pdf-meta"><div class="pdf-meta-grid"><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'orderNo')}</div><div class="pdf-meta-value">${x(o.order_no)}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'channel')}</div><div class="pdf-meta-value">${channelValue}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'date')}</div><div class="pdf-meta-value">${new Date(o.created_at).toLocaleString(locale)}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'status')} &nbsp;·&nbsp; ${orderMetaLabel(lang,'currency')}</div><div class="pdf-meta-value pdf-meta-status"><span>${status}</span><span>${x(code)}</span></div></div></div></div><table><thead><tr><th style="width:64px;"></th><th>${orderDocLabel(lang,'product')}</th><th>${orderDocLabel(lang,'barcode')}</th><th>${orderDocLabel(lang,'unit')}</th><th style="text-align:center;">${orderDocLabel(lang,'qty')}</th><th>${orderDocLabel(lang,'subtotal')}</th></tr></thead><tbody>${rows}<tr class="grand"><td colspan="5" style="text-align:right;">${orderDocLabel(lang,'total')}</td><td>${total}${code!=='TWD'?`<br><span class="twd">${totalTwd}</span>`:''}</td></tr></tbody></table><div class="footer">${x(settings.brand||'SEVERUS LIAN')} · ${x(o.order_no)}</div></div>`;
 }
 function viewAdminOrderPdf(id){
   const o=orders.find(v=>v.id===id);if(!o){alert('找不到此訂單');return;}
@@ -2898,26 +3123,50 @@ function openOrderEditModal(id){
   if(!o){alert('找不到此訂單');return;}
   if(o.status!=='pending'){alert('只有待出貨的訂單可以調整數量');return;}
   editingOrderId=id;
+  editingOrderItems=(o.items||[]).map(i=>({...i,qty:Number(i.qty||0),_originalQty:Number(i.qty||0)}));
   document.getElementById('order-edit-title').textContent=`✏️ 調整訂單數量｜${o.order_no}`;
+  renderOrderEditItems();
+  document.getElementById('order-edit-modal').classList.remove('hidden');
+}
+function renderOrderEditItems(){
+  const o=orders.find(v=>v.id===editingOrderId);if(!o)return;
   const productMap=Object.fromEntries(products.map(p=>[String(p.id),p]));
-  document.getElementById('order-edit-body').innerHTML=`<table class="order-edit-table"><thead><tr><th>商品名稱</th><th>條碼 / SKU</th><th>目前訂購</th><th>可用庫存</th><th>新數量</th></tr></thead><tbody>${(o.items||[]).map((i,index)=>{
+  document.getElementById('order-edit-body').innerHTML=`<div style="overflow-x:auto;"><table class="order-edit-table"><thead><tr><th style="width:66px;">縮圖</th><th>商品名稱</th><th>條碼 / SKU</th><th>原數量</th><th>可用庫存</th><th>新數量</th></tr></thead><tbody>${editingOrderItems.map((i,index)=>{
     const p=productMap[String(i.productId)],stock=p?.stock;
     const stockText=stock==null?'未限制':Number(stock).toLocaleString();
-    const max=stock==null?'':`max="${Number(i.qty||0)+Math.max(0,Number(stock||0))}"`;
-    return `<tr><td><strong>${x(i.nameEn||i.name||'—')}</strong>${i.name&&i.nameEn?`<br><span style="font-size:11px;color:var(--hint)">${x(i.name)}</span>`:''}</td><td class="bc">${x(i.barcode||'—')}</td><td>${Number(i.qty||0)}</td><td>${stockText}</td><td><input class="qty-input admin-order-qty" type="number" min="0" step="1" ${max} value="${Number(i.qty||0)}" data-index="${index}" data-product-id="${x(String(i.productId||''))}" data-old-qty="${Number(i.qty||0)}" oninput="renderOrderEditSummary()"></td></tr>`;
-  }).join('')}</tbody></table>`;
-  document.getElementById('order-edit-modal').classList.remove('hidden');
+    const max=stock==null?'':`max="${Number(i._originalQty||0)+Math.max(0,Number(stock||0))}"`;
+    const img=i.img||p?.img||'',primary=i.name||p?.name||i.nameEn||p?.nameEn||'—',secondary=i.nameEn||p?.nameEn||'';
+    const image=img?`<img class="admin-order-product-img" src="${x(img)}" crossorigin="anonymous" referrerpolicy="no-referrer" alt="">`:'<div class="admin-order-product-img-ph">📦</div>';
+    return `<tr><td>${image}</td><td><div class="admin-order-product-name">${x(primary)}</div>${secondary&&secondary!==primary?`<div class="admin-order-product-sub">${x(secondary)}</div>`:''}</td><td class="bc">${x(i.barcode||p?.barcode||'—')}</td><td>${i._originalQty?Number(i._originalQty):'<span class="tag">新增</span>'}</td><td>${stockText}</td><td><input class="qty-input admin-order-qty" type="number" min="0" step="1" ${max} value="${Number(i.qty||0)}" data-index="${index}" oninput="renderOrderEditSummary()"></td></tr>`;
+  }).join('')}</tbody></table></div>`;
+  const included=new Set(editingOrderItems.map(i=>String(i.productId)));
+  const available=products.filter(p=>!included.has(String(p.id)));
+  document.getElementById('order-edit-add').innerHTML=`<div class="order-edit-add-row"><div class="form-group"><label class="form-label">追加其他商品</label><select class="form-select" id="order-edit-product-select"><option value="">選擇中文商品名稱或條碼…</option>${available.map(p=>`<option value="${x(String(p.id))}" ${isOutOfStock(p)?'disabled':''}>${x(p.name||p.nameEn)}${p.nameEn&&p.nameEn!==p.name?'｜'+x(p.nameEn):''}${p.barcode?'｜'+x(p.barcode):''}${p.stock!=null?'｜庫存 '+Number(p.stock):''}${isOutOfStock(p)?'（無庫存）':''}</option>`).join('')}</select></div><button class="btn" type="button" onclick="addProductToOrderEdit()">＋ 加入商品</button></div>${available.length?'':'<div style="font-size:12px;color:var(--hint);">所有商品都已在這張訂單中</div>'}`;
   renderOrderEditSummary();
 }
 function closeOrderEditModal(){
   editingOrderId='';
+  editingOrderItems=[];
   document.getElementById('order-edit-modal').classList.add('hidden');
+}
+function addProductToOrderEdit(){
+  const o=orders.find(v=>v.id===editingOrderId),select=document.getElementById('order-edit-product-select');
+  const p=products.find(v=>String(v.id)===String(select?.value||''));
+  if(!o||!p){alert('請先選擇要追加的商品');return;}
+  if(isOutOfStock(p)){alert('此商品目前無庫存，無法追加');return;}
+  const ch=(settings.channels||[]).find(c=>String(c.code||'').toUpperCase()===String(o.channel_code||'').toUpperCase())||null;
+  const curr=(settings.currencies||[]).find(c=>String(c.code||'').toUpperCase()===String(o.currency_code||'').toUpperCase())||{code:o.currency_code||'TWD',rate:o.currency_code==='TWD'?1:0};
+  if(!curr.rate&&curr.code!=='TWD'){alert('找不到此訂單幣別的匯率設定，請先至設定頁確認');return;}
+  const calculated=calcProductPrice(p,ch,curr),unitAmount=Number(calculated.displayAmt.toFixed(4)),unitTwd=Number(calcFinal(getBaseTwd(p,ch),ch).toFixed(4));
+  editingOrderItems.push({productId:String(p.id),name:p.name||'',nameEn:p.nameEn||'',barcode:p.barcode||'',img:p.img||'',qty:1,_originalQty:0,unitAmount,unitTwd,subtotal:unitAmount,subtotalTwd:unitTwd});
+  renderOrderEditItems();
 }
 function renderOrderEditSummary(){
   const o=orders.find(v=>v.id===editingOrderId);if(!o)return;
   let qty=0,total=0,totalTwd=0;
   document.querySelectorAll('.admin-order-qty').forEach(input=>{
-    const i=(o.items||[])[Number(input.dataset.index)],n=Math.max(0,Math.floor(Number(input.value)||0));
+    const i=editingOrderItems[Number(input.dataset.index)],n=Math.max(0,Math.floor(Number(input.value)||0));
+    if(i)i.qty=n;
     qty+=n;total+=Number(i?.unitAmount||0)*n;totalTwd+=Number(i?.unitTwd||0)*n;
   });
   document.getElementById('order-edit-summary').innerHTML=`<span>更新後總件數：<strong>${qty}</strong></span><span>更新後金額：<strong>${x(o.currency_code)} ${total.toLocaleString(undefined,{maximumFractionDigits:2})}</strong>${o.currency_code!=='TWD'?` <small>（NT$ ${Math.round(totalTwd).toLocaleString()}）</small>`:''}</span>`;
@@ -2930,10 +3179,11 @@ async function saveOrderItemQuantities(btn){
     const raw=String(input.value).trim(),qty=Number(raw);
     if(raw===''||!Number.isInteger(qty)||qty<0){alert('數量必須是 0 或正整數');input.focus();return;}
     if(input.max!==''&&qty>Number(input.max)){alert('增加的數量超過目前可用庫存');input.focus();return;}
-    items.push({productId:input.dataset.productId,qty});
+    const draft=editingOrderItems[Number(input.dataset.index)];
+    items.push({productId:String(draft.productId),qty});
   }
   if(!items.some(i=>i.qty>0)){alert('整張訂單至少需要保留 1 件商品');return;}
-  const changed=items.some((i,index)=>i.qty!==Number(o.items[index]?.qty||0));
+  const changed=editingOrderItems.length!==(o.items||[]).length||items.some((i,index)=>i.qty!==Number(editingOrderItems[index]?._originalQty||0));
   if(!changed){closeOrderEditModal();return;}
   if(!confirm('確認儲存新數量並同步調整庫存？'))return;
   const oldText=btn.textContent;btn.disabled=true;btn.textContent='儲存中…';
@@ -2960,13 +3210,24 @@ function filteredOrders(){
 }
 function clearOrderDates(){document.getElementById('order-date-from').value='';document.getElementById('order-date-to').value='';renderOrderStats();}
 function renderOrderStats(){
-  const list=filteredOrders(),active=list.filter(o=>o.status!=='cancelled');
+  const list=filteredOrders(),active=list.filter(o=>o.status!=='cancelled'),orderList=orders;
   const qty=active.reduce((s,o)=>s+Number(o.total_qty||0),0),twd=active.reduce((s,o)=>s+Number(o.total_twd||0),0);
   document.getElementById('order-stats-summary').innerHTML=`<div class="stat-pill"><div class="stat-val">${list.length}</div><div class="stat-lbl">訂單數</div></div><div class="stat-pill"><div class="stat-val">${active.length}</div><div class="stat-lbl">有效訂單</div></div><div class="stat-pill"><div class="stat-val">${qty}</div><div class="stat-lbl">總下單件數</div></div><div class="stat-pill"><div class="stat-val">NT$ ${Math.round(twd).toLocaleString()}</div><div class="stat-lbl">有效訂單總額</div></div>`;
-  const sums={};active.forEach(o=>(o.items||[]).forEach(i=>{const k=i.productId;sums[k]??={name:i.nameEn||i.name||k,barcode:i.barcode||'',qty:0};sums[k].qty+=Number(i.qty||0)}));
+  const productMap=Object.fromEntries(products.map(p=>[String(p.id),p]));
+  const sums={};active.forEach(o=>(o.items||[]).forEach(i=>{
+    const k=String(i.productId||''),p=productMap[k]||{},itemQty=Number(i.qty||0),hasSubtotalTwd=i.subtotalTwd!==null&&i.subtotalTwd!==undefined&&i.subtotalTwd!=='';
+    const fallbackRate=Number(o.total_amount)>0?Number(o.total_twd||0)/Number(o.total_amount):0;
+    const amountTwd=hasSubtotalTwd?Number(i.subtotalTwd):(Number(i.unitTwd)>0?Number(i.unitTwd)*itemQty:Number(i.subtotal||Number(i.unitAmount||0)*itemQty)*fallbackRate);
+    sums[k]??={name:i.name||i.nameEn||p.name||p.nameEn||k,nameEn:i.nameEn||p.nameEn||'',barcode:i.barcode||p.barcode||'',img:i.img||p.img||'',qty:0,amountTwd:0};
+    sums[k].qty+=itemQty;sums[k].amountTwd+=Number(amountTwd||0);
+  }));
   const rows=Object.values(sums).sort((a,b)=>b.qty-a.qty);
-  document.getElementById('order-product-stats').innerHTML=rows.length?`<table class="fee-table"><thead><tr><th>商品名稱</th><th>條碼 / SKU</th><th style="width:120px;">累計數量</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${x(r.name)}</td><td class="bc">${x(r.barcode||'—')}</td><td><strong>${r.qty}</strong></td></tr>`).join('')}</tbody></table>`:'<div class="empty-state"><p>此期間尚無有效訂單</p></div>';
-  document.getElementById('orders-list').innerHTML=list.length?`<table class="fee-table"><thead><tr><th>訂單編號／時間</th><th>通路／聯絡信箱</th><th>內容</th><th>金額</th><th>狀態</th><th style="min-width:220px;">操作</th></tr></thead><tbody>${list.map(o=>`<tr><td><strong>${x(o.order_no)}</strong><br><span style="font-size:11px;color:var(--hint)">${new Date(o.created_at).toLocaleString('zh-TW')}</span></td><td>${x(o.channel_name)}<br><span style="font-size:11px">${x(o.buyer_email||'—')}</span></td><td>${(o.items||[]).map(i=>`${x(i.nameEn||i.name)} × ${i.qty}`).join('<br>')}</td><td>${x(o.currency_code)} ${Number(o.total_amount).toLocaleString()}<br><span style="font-size:11px;color:var(--hint)">NT$ ${Math.round(Number(o.total_twd)).toLocaleString()}</span></td><td>${o.status==='pending'?'待出貨':o.status==='shipped'?'已出貨':'已取消'}</td><td>${orderActionButtons(o)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty-state"><p>此期間尚無訂單</p></div>';
+  const topSales=Object.values(sums).sort((a,b)=>b.amountTwd-a.amountTwd).slice(0,5);
+  document.getElementById('top-sales-products').innerHTML=topSales.length?`<div style="overflow-x:auto;"><table class="fee-table"><thead><tr><th style="width:46px;">排名</th><th style="width:66px;">縮圖</th><th>商品名稱</th><th>條碼 / SKU</th><th style="width:100px;">銷售數量</th><th style="width:150px;">銷售金額</th></tr></thead><tbody>${topSales.map((r,index)=>`<tr><td><span class="sales-rank ${index<3?'top':''}">${index+1}</span></td><td>${r.img?`<img class="admin-order-product-img" src="${x(r.img)}" crossorigin="anonymous" referrerpolicy="no-referrer" alt="">`:'<div class="admin-order-product-img-ph">📦</div>'}</td><td><div class="admin-order-product-name">${x(r.name)}</div>${r.nameEn&&r.nameEn!==r.name?`<div class="admin-order-product-sub">${x(r.nameEn)}</div>`:''}</td><td class="bc">${x(r.barcode||'—')}</td><td><strong>${r.qty.toLocaleString()}</strong></td><td><strong style="font-size:14px;color:var(--accent-d);">NT$ ${Math.round(r.amountTwd).toLocaleString()}</strong></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty-state"><p>此期間尚無有效訂單</p></div>';
+  document.getElementById('order-product-stats').innerHTML=rows.length?`<div style="overflow-x:auto;"><table class="fee-table"><thead><tr><th style="width:66px;">縮圖</th><th>商品名稱</th><th>條碼 / SKU</th><th style="width:120px;">累計數量</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.img?`<img class="admin-order-product-img" src="${x(r.img)}" crossorigin="anonymous" referrerpolicy="no-referrer" alt="">`:'<div class="admin-order-product-img-ph">📦</div>'}</td><td><div class="admin-order-product-name">${x(r.name)}</div>${r.nameEn&&r.nameEn!==r.name?`<div class="admin-order-product-sub">${x(r.nameEn)}</div>`:''}</td><td class="bc">${x(r.barcode||'—')}</td><td><strong style="font-size:15px;">${r.qty}</strong></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty-state"><p>此期間尚無有效訂單</p></div>';
+  const pendingCount=orderList.filter(o=>o.status==='pending').length,shippedCount=orderList.filter(o=>o.status==='shipped').length;
+  document.getElementById('order-status-summary').innerHTML=`<div class="stat-pill" style="border-color:var(--warn);"><div class="stat-val" style="color:var(--warn);">${pendingCount}</div><div class="stat-lbl">待出貨訂單</div></div><div class="stat-pill" style="border-color:var(--ok);"><div class="stat-val" style="color:var(--ok);">✓ ${shippedCount}</div><div class="stat-lbl">已完成訂單</div></div>`;
+  document.getElementById('orders-list').innerHTML=orderList.length?`<div style="overflow-x:auto;"><table class="fee-table"><thead><tr><th>訂單編號／時間</th><th>通路／聯絡信箱</th><th>金額</th><th>狀態</th><th style="min-width:220px;">操作</th></tr></thead><tbody>${orderList.map(o=>`<tr><td><strong>${x(o.order_no)}</strong><br><span style="font-size:11px;color:var(--hint)">${new Date(o.created_at).toLocaleString('zh-TW')}</span></td><td>${x(o.channel_name)}<br><span style="font-size:11px">${x(o.buyer_email||'—')}</span></td><td><strong>${x(o.currency_code)} ${Number(o.total_amount).toLocaleString()}</strong><br><span style="font-size:11px;color:var(--hint)">NT$ ${Math.round(Number(o.total_twd)).toLocaleString()}</span></td><td>${o.status==='pending'?'<span class="order-status-badge pending">待出貨</span>':o.status==='shipped'?'<span class="order-status-badge shipped">✓ 已出貨</span>':'<span class="order-status-badge cancelled">已取消</span>'}</td><td>${orderActionButtons(o)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty-state"><p>目前尚無訂單</p></div>';
 }
 async function setOrderStatus(id,status){
   if(!confirm(status==='shipped'?'確認此訂單已出貨？':'確認取消訂單並回補庫存？'))return;
