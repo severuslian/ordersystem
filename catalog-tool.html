@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 <title>SEVERUS LIAN Order System</title>
-<meta name="build-version" content="20260930-buyer-session-pdf-fix">
+<meta name="build-version" content="20261108-secure-pos-sync">
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -116,6 +116,11 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
 .card-actions{display:flex;gap:6px;margin-top:8px;}
 .stats-bar{display:flex;gap:13px;margin-bottom:16px;flex-wrap:wrap;}
 .stat-pill{background:var(--surface);border:1px solid var(--border);border-radius:var(--rs);padding:8px 14px;display:flex;flex-direction:column;gap:2px;}
+.stat-pill-button{font-family:var(--font);text-align:left;cursor:pointer;transition:background .15s,box-shadow .15s,transform .15s;}
+.stat-pill-button:hover{background:var(--err-bg);box-shadow:0 3px 10px rgba(184,84,80,.12);transform:translateY(-1px);}
+.stat-pill-button.active{background:var(--err-bg);border-color:var(--err);box-shadow:0 0 0 2px rgba(184,84,80,.12);}
+.stat-pill-button.stock-low-button:hover{background:var(--warn-bg);box-shadow:0 3px 10px rgba(176,119,46,.12);}
+.stat-pill-button.stock-low-button.active{background:var(--warn-bg);border-color:var(--warn);box-shadow:0 0 0 2px rgba(176,119,46,.14);}
 .stat-val{font-size:18px;font-weight:600;}
 .stat-lbl{font-size:11px;color:var(--hint);}
 .upload-zone{border:2px dashed var(--border);border-radius:var(--r);padding:26px;text-align:center;cursor:pointer;transition:border-color .12s,background .12s;color:var(--hint);font-size:13px;}
@@ -147,9 +152,25 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
 .order-edit-add{margin-top:16px;padding:13px 14px;border:1px dashed var(--border);border-radius:var(--rs);background:var(--surface);}
 .order-edit-add-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;}
 .order-edit-add-row .form-group{flex:1;min-width:240px;}
-.admin-order-create-config{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px;}
+.admin-order-create-config{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px;}
 .admin-order-create-empty{padding:28px 18px;text-align:center;color:var(--hint);border:1px dashed var(--border);border-radius:var(--rs);background:var(--surface);}
 @media(max-width:680px){.admin-order-create-config{grid-template-columns:1fr;}}
+.admin-order-language-display{min-height:40px;display:flex;align-items:center;padding:9px 11px;border:1px solid var(--border);border-radius:var(--rs);background:var(--surface2);font-size:13px;font-weight:600;color:var(--text);}
+.admin-order-picker-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap;}
+.admin-order-picker-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:330px;overflow:auto;padding:2px;}
+.admin-order-picker-card{display:grid;grid-template-columns:22px 48px minmax(0,1fr);gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:var(--rs);background:var(--surface);cursor:pointer;transition:border-color .15s,background .15s;}
+.admin-order-picker-card:hover{border-color:var(--accent);background:var(--accent-l);}
+.admin-order-picker-card:has(input:checked){border-color:var(--accent);background:var(--accent-l);}
+.admin-order-picker-card.disabled{opacity:.5;cursor:not-allowed;background:var(--surface2);}
+.admin-order-picker-card input{width:17px;height:17px;accent-color:var(--accent);}
+.admin-order-picker-card .admin-order-product-img,.admin-order-picker-card .admin-order-product-img-ph{width:48px;height:48px;}
+@media(max-width:720px){.admin-order-picker-list{grid-template-columns:1fr;}}
+.barcode-builder{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;}
+.barcode-preview{margin-top:9px;padding:10px;border:1px solid var(--border);border-radius:var(--rs);background:#fff;display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+.barcode-preview canvas{width:357px;max-width:100%;height:auto;display:block;background:#fff;}
+.barcode-status{font-size:11px;line-height:1.6;color:var(--hint);flex:1;min-width:180px;}
+.barcode-status.ok{color:var(--ok);}.barcode-status.error{color:var(--err);}
+@media(max-width:680px){.barcode-builder{grid-template-columns:1fr 1fr}.barcode-builder input{grid-column:1/-1;}}
 .admin-order-products{display:flex;flex-direction:column;gap:7px;min-width:285px;}
 .admin-order-product{display:grid;grid-template-columns:54px minmax(145px,1fr) auto;gap:9px;align-items:center;padding:7px;background:var(--surface);border:1px solid var(--border);border-radius:var(--rs);}
 .admin-order-product-img{width:54px;height:54px;object-fit:cover;border-radius:5px;display:block;background:var(--surface2);}
@@ -261,6 +282,10 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
 .pdf-doc .pdf-meta-label-en{font-size:8px;font-weight:400;margin-left:4px;}
 .pdf-doc .pdf-meta-value{font-size:11px;font-weight:500;color:#35332f;line-height:1.45;overflow-wrap:anywhere;}
 .pdf-doc .pdf-meta-status{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;}
+.pdf-doc .pdf-fee-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:-8px 0 16px;padding:10px 12px;border:1px solid #dedbd2;border-radius:7px;background:#f7f5ef;}
+.pdf-doc .pdf-fee-item{text-align:center;min-width:0;}
+.pdf-doc .pdf-fee-label{font-size:9px;font-weight:600;color:#8d877e;margin-bottom:3px;}
+.pdf-doc .pdf-fee-value{font-size:11px;font-weight:600;color:#35332f;line-height:1.45;overflow-wrap:anywhere;}
 .pdf-doc table{width:100%;border-collapse:collapse;font-size:11px;}
 .pdf-doc th{background:#f0efe9;padding:7px 9px;text-align:left;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid #e0ded7;}
 .pdf-doc td{padding:8px 9px;border-bottom:1px solid #e0ded7;vertical-align:top;}
@@ -330,6 +355,8 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
       <div class="topbar"><div class="topbar-title">商品清單</div>
         <div class="topbar-actions">
           <button class="btn" onclick="pushToCloud()" title="儲存所有資料到雲端">☁️ 上傳雲端</button>
+          <button class="btn" onclick="downloadPosCatalog()" title="僅輸出 POS 核准商品欄位">⬇ POS 商品目錄</button>
+          <button class="btn" onclick="openPosDeviceModal()" title="產生配對碼與撤銷 POS 裝置">🔐 POS 裝置</button>
           <button class="btn" onclick="downloadBatchTemplate()">⬇ 模板下載</button>
           <button class="btn" onclick="document.getElementById('batch-modal').classList.remove('hidden')">📦 批次上傳</button>
           <button class="btn btn-primary" onclick="openPModal()">＋ 新增商品</button>
@@ -389,16 +416,26 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
                 <div style="font-size:10px;color:var(--hint);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">最近自動備份</div>
                 <div id="last-backup-display" style="font-size:12px;font-weight:500;color:var(--text);">—</div>
               </div>
+              <div>
+                <div style="font-size:10px;color:var(--hint);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">最近完整檢查</div>
+                <div id="last-health-display" style="font-size:12px;font-weight:500;color:var(--text);">—</div>
+              </div>
+              <div>
+                <div style="font-size:10px;color:var(--hint);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">最近月度完整備份</div>
+                <div id="last-monthly-backup-display" style="font-size:12px;font-weight:500;color:var(--text);">—</div>
+              </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <button class="btn btn-sm" onclick="downloadBackup()">⬇ 手動備份 JSON</button>
+              <button class="btn btn-sm" onclick="runSupabaseHealthCheck(false)">🩺 立即完整檢查</button>
+              <button class="btn btn-sm btn-primary" onclick="downloadMonthlyFullBackup(false)">📦 下載月度完整備份 ZIP</button>
               <label class="btn btn-sm" style="cursor:pointer;">
                 ⬆ 從備份還原
                 <input type="file" accept=".json" style="display:none;" onchange="restoreBackup(this.files[0])">
               </label>
               <button class="btn btn-sm" onclick="pushToCloud()">☁️ 上傳到雲端</button>
             </div>
-            <div style="font-size:11px;color:var(--hint);margin-top:8px;">自動每 5 天 ping 雲端防暫停・每 6 天自動下載備份</div>
+            <div style="font-size:11px;color:var(--hint);margin-top:8px;line-height:1.7;">管理員登入後每 5 天檢查商品、分類、訂單與全部商品圖片・每 6 天下載 JSON・每月提醒下載含雲端商品圖片與訂單資料的完整 ZIP</div>
           </div>
         </div>
         <div class="settings-section">
@@ -585,8 +622,20 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <div class="form-group"><label class="form-label product-key-label">商品名稱（中文）*</label><input class="form-input" id="p-name" placeholder="例：棉麻手提包"></div>
         <div class="form-group"><label class="form-label product-key-label">English Product Name<span style="font-size:10px;color:var(--hint);font-weight:400;margin-left:4px;">非台灣通路商顯示此欄</span></label><input class="form-input" id="p-name-en" placeholder="e.g. Cotton Linen Tote Bag"></div>
-        <div class="form-group"><label class="form-label product-key-label">條碼 / SKU</label><input class="form-input" id="p-barcode" placeholder="1234567890123" style="font-family:var(--mono);"></div>
-        <div class="form-group"><label class="form-label">台幣定價（TWD）*</label><input class="form-input" id="p-price" type="number" placeholder="0"></div>
+        <div class="form-group" style="grid-column:1/-1;">
+          <label class="form-label product-key-label">條碼 / SKU <span style="font-size:10px;color:var(--hint);font-weight:400;">EAN-13，同類別自動接續且不可重複</span></label>
+          <div class="barcode-builder">
+            <input class="form-input" id="p-barcode" inputmode="numeric" maxlength="13" placeholder="選擇分類後可自動產生" style="font-family:var(--mono);" oninput="this.value=this.value.replace(/\D/g,'').slice(0,13);autoGeneratedBarcode='';updateProductBarcodeUI()">
+            <button class="btn" type="button" onclick="generateProductBarcode()">自動產生</button>
+            <button class="btn" type="button" id="p-barcode-download" onclick="downloadCurrentProductBarcode()" disabled>下載 PNG</button>
+          </div>
+          <div class="barcode-preview" id="p-barcode-preview" style="display:none;">
+            <canvas id="p-barcode-canvas" width="357" height="92" aria-label="EAN-13 條碼預覽"></canvas>
+            <div class="barcode-status" id="p-barcode-status"></div>
+          </div>
+        </div>
+        <div class="form-group"><label class="form-label">台幣定價（TWD）*</label><input class="form-input" id="p-price" type="number" min="0" step="1" placeholder="0"></div>
+        <div class="form-group"><label class="form-label">商品成本（TWD）</label><input class="form-input" id="p-cost" type="number" min="0" step="1" placeholder="0"></div>
         <div class="form-group"><label class="form-label">尺寸</label><input class="form-input" id="p-size" placeholder="30×20×10 cm"></div>
         <div class="form-group"><label class="form-label">材質</label><input class="form-input" id="p-material" placeholder="100% 棉"></div>
         <div class="form-group"><label class="form-label">顏色 / 款式</label><input class="form-input" id="p-color" placeholder="米白、深藍"></div>
@@ -726,6 +775,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
       <div class="admin-order-create-config">
         <div class="form-group"><label class="form-label">通路商</label><select class="form-select" id="admin-order-channel" onchange="adminOrderCreateChannelChanged()"></select></div>
         <div class="form-group"><label class="form-label">訂單幣別</label><select class="form-select" id="admin-order-currency" onchange="renderAdminOrderCreateItems()"></select></div>
+        <div class="form-group"><label class="form-label">訂單預設語言</label><div class="admin-order-language-display" id="admin-order-language">—</div></div>
       </div>
       <div id="admin-order-create-add" class="order-edit-add"></div>
       <div id="admin-order-create-items" style="margin-top:16px;"></div>
@@ -752,6 +802,25 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
 <div id="img-zoom-preview"><img alt="商品圖片放大預覽"></div>
 <div id="img-lightbox" onclick="closeImageLightbox(event)"><div class="lightbox-card"><button class="lightbox-close" onclick="closeImageLightbox(event)">×</button><img id="img-lightbox-img" alt="商品圖片滿版放大"></div></div>
 
+<div class="modal-overlay hidden" id="pos-device-modal">
+  <div class="modal" style="max-width:720px;">
+    <div class="modal-header">
+      <div class="modal-title">🔐 離線 POS 裝置管理</div>
+      <button class="modal-close" onclick="closePosDeviceModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="order-edit-note">配對碼僅顯示一次並於 10 分鐘後失效。POS 取得的唯讀憑證會由 PWA 儲存在 IndexedDB；若清除網站資料，需要重新配對。</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0;">
+        <button class="btn btn-primary" id="pos-create-pairing" onclick="createPosPairingCode(this)">產生一次性配對碼</button>
+        <div id="pos-pairing-result" style="display:none;padding:10px 14px;border:1px solid var(--accent);border-radius:var(--rs);background:var(--accent-l);"></div>
+      </div>
+      <div class="settings-title" style="margin-top:18px;">已配對裝置</div>
+      <div id="pos-device-list"><div class="empty-state"><p>載入中…</p></div></div>
+    </div>
+    <div class="modal-footer"><button class="btn" onclick="closePosDeviceModal()">關閉</button></div>
+  </div>
+</div>
+
 <script>
 // ── SUPABASE CONFIG ──
 const SB_URL = 'https://njurnphljfwamntqsldw.supabase.co';
@@ -775,50 +844,28 @@ function getFileExt(fileOrName){
   return ['jpg','jpeg','png','gif','webp'].includes(ext) ? ext : 'jpg';
 }
 async function uploadProductImageToStorage(fileOrBlob, productId, originalName='image.jpg'){
-  if(!sbClient) throw new Error('Supabase Storage SDK 未載入，請確認網路或重新整理頁面');
-  const ext = getFileExt(originalName || fileOrBlob.name);
-  const base = safeStorageName(productId || Date.now());
-  const filename = safeStorageName(originalName || `image.${ext}`);
-  const path = `products/${base}/${Date.now()}-${filename}`;
-  const contentType = fileOrBlob.type || (ext==='png'?'image/png':ext==='webp'?'image/webp':ext==='gif'?'image/gif':'image/jpeg');
-  const { error } = await sbClient.storage.from(STORAGE_BUCKET).upload(path, fileOrBlob, {
-    cacheControl: '3600',
-    upsert: true,
-    contentType
-  });
-  if(error) throw new Error(error.message || '圖片上傳 Storage 失敗');
-  const { data } = sbClient.storage.from(STORAGE_BUCKET).getPublicUrl(path);
-  return data.publicUrl;
-}
-
-async function sbFetch(method, table, body=null, query=''){
-  const url = `${SB_URL}/rest/v1/${table}${query}`;
-  const headers = {
-    'apikey': SB_KEY,
-    'Authorization': `Bearer ${SB_KEY}`,
-    'Content-Type': 'application/json',
-  };
-  // For upsert (POST), tell Supabase to merge on conflict
-  if(method==='POST') headers['Prefer'] = 'resolution=merge-duplicates,return=minimal';
-  if(method==='DELETE') headers['Prefer'] = 'return=minimal';
-  const opts = { method, headers };
-  if(body) opts.body = JSON.stringify(body);
-  try {
-    const r = await fetch(url, opts);
-    if(!r.ok){ const t=await r.text(); console.error('SB error',r.status,t,url); return null; }
-    if(r.status===204||r.status===201||r.status===200&&method!=='GET') return true;
-    const txt=await r.text();
-    if(!txt||txt.trim()==='') return true;
-    try{ return JSON.parse(txt); }catch(e){ return true; }
-  } catch(e){ console.error('SB fetch error:',e); return null; }
+  if(!supplierAccessToken)throw new Error('管理者登入已失效，請重新登入');
+  const form=new FormData();
+  form.append('action','upload-image');
+  form.append('accessToken',supplierAccessToken);
+  form.append('productId',String(productId||Date.now()));
+  form.append('file',fileOrBlob,originalName||fileOrBlob.name||'image.jpg');
+  const response=await fetch(`${SB_URL}/functions/v1/admin-catalog`,{method:'POST',body:form});
+  const result=await response.json().catch(()=>({error:'UPLOAD_FAILED'}));
+  if(!response.ok||result.error||!result.publicUrl)throw new Error(result.error||'圖片上傳失敗');
+  return result.publicUrl;
 }
 
 // ── AUTO PING (keep Supabase alive every 5 days) ──
 function updateSyncStatus(){
   const PING_KEY = 'sl_last_ping';
   const BACKUP_KEY = 'sl_last_backup';
+  const HEALTH_KEY = 'sl_last_health';
+  const MONTHLY_KEY = 'sl_last_monthly_backup';
   const pingEl = document.getElementById('last-ping-display');
   const backupEl = document.getElementById('last-backup-display');
+  const healthEl = document.getElementById('last-health-display');
+  const monthlyEl = document.getElementById('last-monthly-backup-display');
   function fmt(ts){
     if(!ts||ts==='0') return '尚未記錄';
     const d = new Date(parseInt(ts));
@@ -831,18 +878,23 @@ function updateSyncStatus(){
   }
   if(pingEl) pingEl.textContent = fmt(localStorage.getItem(PING_KEY));
   if(backupEl) backupEl.textContent = fmt(localStorage.getItem(BACKUP_KEY));
+  if(healthEl){
+    const raw=localStorage.getItem(HEALTH_KEY);let report=null;
+    try{report=raw?JSON.parse(raw):null;}catch(error){console.warn('Invalid health history:',error);}
+    healthEl.textContent=report?`${fmt(report.checkedAt)}・${report.ok?'正常':'需注意'}`:'尚未記錄';
+    healthEl.style.color=report&&!report.ok?'var(--err)':'var(--text)';
+  }
+  if(monthlyEl) monthlyEl.textContent = fmt(localStorage.getItem(MONTHLY_KEY));
 }
 
+let autoPingStarted=false;
 function setupAutoPing(){
+  if(autoPingStarted)return;
+  autoPingStarted=true;
   const PING_KEY = 'sl_last_ping';
   const FIVE_DAYS = 5 * 24 * 60 * 60 * 1000;
   async function ping(){
-    try {
-      await sbClient.functions.invoke('settings-config',{body:{}});
-      localStorage.setItem(PING_KEY, Date.now().toString());
-      updateSyncStatus();
-      console.log('Supabase ping OK:', new Date().toLocaleString());
-    } catch(e){ console.warn('Ping failed:', e); }
+    await runSupabaseHealthCheck(true);
   }
   // Check if we need to ping now
   const last = parseInt(localStorage.getItem(PING_KEY)||'0');
@@ -852,15 +904,18 @@ function setupAutoPing(){
 }
 
 // ── AUTO BACKUP (every 6 days, download JSON) ──
+let autoBackupStarted=false;
 function setupAutoBackup(){
+  if(autoBackupStarted)return;
+  autoBackupStarted=true;
   const BACKUP_KEY = 'sl_last_backup';
   const SIX_DAYS = 6 * 24 * 60 * 60 * 1000;
   function doBackup(){
     try {
       const backup = {
-        version: 5,
+        version: 7,
         date: new Date().toISOString(),
-        products, settings, categories
+        products, settings, categories, categoryIdentity
       };
       const blob = new Blob([JSON.stringify(backup, null, 2)], {type:'application/json'});
       const a = document.createElement('a');
@@ -881,12 +936,124 @@ function setupAutoBackup(){
   setInterval(doBackup, SIX_DAYS);
 }
 
+async function mapWithConcurrency(items,limit,worker){
+  const results=new Array(items.length);let cursor=0;
+  async function run(){
+    while(cursor<items.length){const index=cursor++;results[index]=await worker(items[index],index);}
+  }
+  await Promise.all(Array.from({length:Math.min(limit,items.length)},run));
+  return results;
+}
+async function runSupabaseHealthCheck(silent=false){
+  if(!supplierAccessToken){if(!silent)alert('請先登入管理員後台');return null;}
+  if(!silent)showToast('🩺 正在檢查雲端資料與商品圖片…');
+  const checkedAt=Date.now(),issues=[];
+  try{
+    const [catalogResult,orderResult]=await Promise.all([
+      sbClient.functions.invoke('catalog-read',{body:{accessToken:supplierAccessToken}}),
+      sbClient.functions.invoke('admin-orders',{body:{action:'list',accessToken:supplierAccessToken}})
+    ]);
+    if(catalogResult.error||catalogResult.data?.error)throw new Error('商品資料無法讀取');
+    const cloudProducts=catalogResult.data?.products||[],cloudCategories=catalogResult.data?.categories||[];
+    if(!Array.isArray(cloudProducts))throw new Error('商品資料無法讀取');
+    if(!Array.isArray(cloudCategories))throw new Error('分類資料無法讀取');
+    if(orderResult.error||orderResult.data?.error)throw new Error('訂單資料無法讀取');
+    const categorySet=new Set(cloudCategories.map(row=>String(row.name||'').trim()));
+    const barcodeSet=new Set(),duplicateBarcodes=[];
+    cloudProducts.forEach(product=>{
+      const barcode=String(product.barcode||'').trim();
+      if(barcode){if(barcodeSet.has(barcode))duplicateBarcodes.push(barcode);barcodeSet.add(barcode);}
+      (product.cats||[]).forEach(category=>{if(category&&!categorySet.has(category))issues.push(`分類遺失：${category}`);});
+    });
+    if(duplicateBarcodes.length)issues.push(`發現 ${duplicateBarcodes.length} 個重複條碼`);
+    const imageProducts=cloudProducts.filter(product=>String(product.img||'').trim());
+    const imageChecks=await mapWithConcurrency(imageProducts,6,async product=>{
+      try{
+        const response=await fetch(product.img,{method:'HEAD',cache:'no-store'});
+        return {id:product.id,name:product.name,url:product.img,ok:response.ok,status:response.status};
+      }catch(error){return {id:product.id,name:product.name,url:product.img,ok:false,status:0};}
+    });
+    const brokenImages=imageChecks.filter(item=>!item.ok);
+    if(brokenImages.length)issues.push(`${brokenImages.length} 張商品圖片無法讀取`);
+    const report={
+      checkedAt,ok:issues.length===0,productCount:cloudProducts.length,
+      categoryCount:cloudCategories.length,orderCount:(orderResult.data?.orders||[]).length,
+      imageCount:imageProducts.length,brokenImages,issues:[...new Set(issues)]
+    };
+    localStorage.setItem('sl_last_health',JSON.stringify(report));
+    localStorage.setItem('sl_last_ping',String(checkedAt));
+    updateSyncStatus();
+    const summary=`${report.productCount} 件商品・${report.imageCount} 張圖片・${report.orderCount} 筆訂單`;
+    if(report.ok)showToast(`✅ 雲端完整檢查正常：${summary}`);
+    else showToast(`⚠️ 雲端檢查發現問題：${report.issues.join('、')}`,true);
+    return report;
+  }catch(error){
+    const report={checkedAt,ok:false,productCount:0,categoryCount:0,orderCount:0,imageCount:0,brokenImages:[],issues:[error.message||'雲端檢查失敗']};
+    localStorage.setItem('sl_last_health',JSON.stringify(report));updateSyncStatus();
+    if(!silent)alert(`完整檢查失敗：${report.issues[0]}`);else console.warn('Cloud health check failed:',error);
+    return report;
+  }
+}
+function archiveSafeName(value){
+  return String(value||'file').replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim().slice(0,80)||'file';
+}
+function imageExtension(blob,url){
+  const byType={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[blob.type];
+  if(byType)return byType;
+  const match=String(url||'').split('?')[0].match(/\.([a-zA-Z0-9]{2,5})$/);return match?match[1].toLowerCase():'jpg';
+}
+async function downloadMonthlyFullBackup(automatic=false){
+  if(!supplierAccessToken){if(!automatic)alert('請先登入管理員後台');return false;}
+  if(typeof JSZip==='undefined'){alert('ZIP 元件尚未載入，請重新整理後再試');return false;}
+  try{
+    showToast('📦 正在整理月度完整備份，請勿關閉頁面…');
+    const synced=await persist();
+    if(!synced)throw new Error('最新商品資料尚未完整同步至雲端，請先檢查網路後重試');
+    await loadFromSupabase(supplierAccessToken);
+    const {data,error}=await sbClient.functions.invoke('admin-orders',{body:{action:'list',accessToken:supplierAccessToken}});
+    if(error||data?.error)throw new Error('訂單資料讀取失敗，請重新登入後再試');
+    const backupOrders=data.orders||[],zip=new JSZip(),date=new Date(),stamp=date.toLocaleDateString('en-CA');
+    const fullBackup={version:6,date:date.toISOString(),products,settings,categories,orders:backupOrders};
+    zip.file('資料/catalog-backup.json',JSON.stringify(fullBackup,null,2));
+    zip.file('資料/orders.json',JSON.stringify({date:date.toISOString(),orders:backupOrders},null,2));
+    zip.file('資料/README.txt','SEVERUS LIAN 月度完整備份\n\n包含：商品、設定、分類、訂單，以及 Supabase Storage 目前保存的商品圖片。\n圖片資料夾內是雲端實際保存版本；條碼 PNG 可由商品條碼數字重新產生。\n');
+    const imageProducts=products.filter(product=>String(product.img||'').trim()),failed=[];
+    await mapWithConcurrency(imageProducts,4,async (product,index)=>{
+      try{
+        const response=await fetch(product.img,{cache:'no-store'});
+        if(!response.ok)throw new Error(`HTTP ${response.status}`);
+        const blob=await response.blob(),ext=imageExtension(blob,product.img);
+        const name=`${String(index+1).padStart(3,'0')}_${archiveSafeName(product.name||product.nameEn)}_${archiveSafeName(product.barcode||product.id)}.${ext}`;
+        zip.file(`商品圖片/${name}`,blob);
+      }catch(error){failed.push({id:product.id,name:product.name,url:product.img,error:error.message||'下載失敗'});}
+    });
+    zip.file('資料/image-backup-report.json',JSON.stringify({expected:imageProducts.length,saved:imageProducts.length-failed.length,failed},null,2));
+    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+    const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=`SL_monthly_full_backup_${stamp}.zip`;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+    localStorage.setItem('sl_last_monthly_backup',String(Date.now()));updateSyncStatus();
+    if(failed.length)showToast(`⚠️ 完整備份已下載，但有 ${failed.length} 張圖片失敗，詳見 ZIP 報告`,true);
+    else showToast(`✅ 月度完整備份完成：${imageProducts.length} 張圖片・${backupOrders.length} 筆訂單`);
+    return true;
+  }catch(error){alert(`月度完整備份失敗：${error.message||error}`);return false;}
+}
+let monthlyBackupStarted=false;
+function setupMonthlyFullBackup(){
+  if(monthlyBackupStarted)return;monthlyBackupStarted=true;
+  const MONTH=30*24*60*60*1000,last=parseInt(localStorage.getItem('sl_last_monthly_backup')||'0');
+  if(Date.now()-last>MONTH){
+    setTimeout(()=>{
+      if(confirm('📦 月度完整備份到期\n\n現在要下載包含商品圖片與訂單資料的 ZIP 嗎？'))downloadMonthlyFullBackup(true);
+      else showToast('可稍後到「設定」下載月度完整備份');
+    },7000);
+  }
+}
+
 // ── MANUAL BACKUP & RESTORE ──
 function downloadBackup(){
   const backup = {
-    version: 5,
+    version: 7,
     date: new Date().toISOString(),
-    products, settings, categories
+    products, settings, categories, categoryIdentity
   };
   const blob = new Blob([JSON.stringify(backup, null, 2)], {type:'application/json'});
   const a = document.createElement('a');
@@ -906,6 +1073,10 @@ async function restoreBackup(file){
     products = data.products;
     if(data.settings) settings = data.settings;
     if(data.categories) categories = data.categories;
+    categoryIdentity=data.categoryIdentity||{};
+    categories.forEach(ensureCategoryId);
+    products.forEach(syncProductCategoryIds);
+    products=sortProductsByNameFamily(products);
     await persist();
     renderProducts();
     alert('✅ 還原成功！');
@@ -934,81 +1105,78 @@ let settings = {
     ]},
   ]
 };
-let editingId=null, currentImg=null, currentImgFile=null;
+let editingId=null, currentImg=null, currentImgFile=null, autoGeneratedBarcode='';
 let buyerChannel=null, orderQtys={}, orders=[], savedOrderSignature='', savedOrderInfo=null, supplierAccessToken='', buyerAccessToken='', buyerSessionExpiresAt='', buyerReauthPending=false, editingOrderId='', editingOrderItems=[], adminNewOrderItems=[];
 let currentCats=[];   // tags being edited in modal
 let activeCatFilter=''; // '' = all
+let activeStockFilter=''; // '' = all, 'low' = low stock, 'out' = out of stock
 let dragSrcId=null;
+let categoryIdentity={}; // category name -> immutable UUID
+
+function newPermanentCategoryId(){
+  if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  const hex=[...bytes].map(value=>value.toString(16).padStart(2,'0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+function ensureCategoryId(name){
+  const key=String(name||'').trim();
+  if(!key)throw new Error('商品分類不可為空');
+  if(!categoryIdentity[key])categoryIdentity[key]=newPermanentCategoryId();
+  return categoryIdentity[key];
+}
+function syncProductCategoryIds(product){
+  product.categoryIds=(product.cats||[]).map(ensureCategoryId);
+  return product.categoryIds;
+}
 
 // ── SUPABASE SYNC ──
-async function persist(){
-  // Save to localStorage first
+let persistQueue=Promise.resolve();
+function persist(){
   localStorage.setItem('cp_products', JSON.stringify(products));
   localStorage.setItem('cp_settings', JSON.stringify(settings));
   localStorage.setItem('cp_categories', JSON.stringify(categories));
+  localStorage.setItem('cp_category_identity',JSON.stringify(categoryIdentity));
+  const run=persistQueue.then(()=>persistNow());
+  persistQueue=run.catch(()=>false);
+  return run;
+}
+async function persistNow(){
+  localStorage.setItem('cp_products', JSON.stringify(products));
+  localStorage.setItem('cp_settings', JSON.stringify(settings));
+  localStorage.setItem('cp_categories', JSON.stringify(categories));
+  localStorage.setItem('cp_category_identity',JSON.stringify(categoryIdentity));
 
-  // Sync to Supabase
-  let ok = true;
+  if(!supplierAccessToken){showToast('❌ 管理者登入已失效，請重新登入',true);return false;}
+  let ok=true;
   try {
-    console.log('[SB] Starting sync...', products.length, 'products');
+    categories.forEach(ensureCategoryId);
+    const categoryRows=categories.map((name,index)=>({id:ensureCategoryId(name),name,sort_order:index}));
+    const productRows=products.map((p,index)=>({
+      id:String(p.id),name:p.name||'',name_en:p.nameEn||null,barcode:p.barcode||'',
+      price:parseFloat(p.price)||0,cost:parseFloat(p.cost)||0,size:p.size||null,material:p.material||null,color:p.color||null,
+      weight:p.weight?parseFloat(p.weight):null,note:p.note||null,img:p.img||null,
+      foreign_prices:p.foreignPrices||{},channel_prices:p.channelPrices||{},
+      category_ids:syncProductCategoryIds(p),stock:p.stock!=null?parseInt(p.stock):null,
+      stock_low:p.stockLow||false,sort_order:index
+    }));
+    const {data:catalogData,error:catalogError}=await sbClient.functions.invoke('admin-catalog',{body:{
+      action:'sync',accessToken:supplierAccessToken,categories:categoryRows,products:productRows
+    }});
+    if(catalogError||catalogData?.error)throw new Error(catalogData?.error||'商品目錄同步失敗');
 
-    // Save products one by one to avoid payload size issues
-    if(products.length){
-      const rows = products.map((p,i)=>({
-        id: String(p.id),
-        name: p.name||'',
-        name_en: p.nameEn||null,
-        barcode: p.barcode||null,
-        price: parseFloat(p.price)||0,
-        size: p.size||null,
-        material: p.material||null,
-        color: p.color||null,
-        weight: p.weight?parseFloat(p.weight):null,
-        note: p.note||null,
-        img: p.img||null,
-        foreign_prices: p.foreignPrices||{},
-        channel_prices: p.channelPrices||{},
-        cats: p.cats||[],
-        stock: p.stock!=null?parseInt(p.stock):null,
-        stock_low: p.stockLow||false,
-        sort_order: i,
-        updated_at: new Date().toISOString(),
-      }));
-      // Send in batches of 20 to avoid size limits
-      for(let i=0;i<rows.length;i+=20){
-        const batch=rows.slice(i,i+20);
-        const r=await sbFetch('POST','sl_products',batch,'');
-        if(r===null){ ok=false; console.error('[SB] Products batch failed at',i); }
-      }
-      console.log('[SB] Products saved:', ok);
-    }
-
-    // Save private settings only through the authenticated admin function.
-    if(supplierAccessToken){
-      const {data:sr,error:se}=await sbClient.functions.invoke('admin-settings',{body:{
-        accessToken:supplierAccessToken,
-        settings:{adminEmail:settings.adminEmail||'',supplierCode:settings.supplierCode||'',brand:settings.brand||'',stockThreshold:settings.stockThreshold||10,currencies:settings.currencies,channels:settings.channels}
-      }});
-      if(se||sr?.error){ok=false;console.error('[SB] Settings save failed');}
-      else console.log('[SB] Settings saved');
-    }
-
-    // Save categories
-    if(categories.length){
-      await sbFetch('DELETE','sl_categories','','?sort_order=gte.0');
-      const catRows=categories.map((name,i)=>({name,sort_order:i}));
-      const cr=await sbFetch('POST','sl_categories',catRows,'');
-      if(cr===null){ ok=false; console.error('[SB] Categories save failed'); }
-      else console.log('[SB] Categories saved');
-    }
-
-    console.log('[SB] Sync complete, ok=',ok);
-    if(!ok) showToast('⚠️ 部分資料未能同步雲端', true);
-
+    const {data:sr,error:se}=await sbClient.functions.invoke('admin-settings',{body:{
+      accessToken:supplierAccessToken,
+      settings:{adminEmail:settings.adminEmail||'',supplierCode:settings.supplierCode||'',brand:settings.brand||'',stockThreshold:settings.stockThreshold||10,currencies:settings.currencies,channels:settings.channels}
+    }});
+    if(se||sr?.error)throw new Error('設定同步失敗');
+    localStorage.setItem('cp_products',JSON.stringify(products));
+    localStorage.setItem('cp_category_identity',JSON.stringify(categoryIdentity));
   } catch(e){
     ok=false;
     console.error('[SB] Sync error:', e);
-    showToast('❌ 雲端同步失敗，已儲存本機', true);
+    showToast(`❌ 雲端同步失敗：${e.message||'請稍後再試'}`, true);
   }
   return ok;
 }
@@ -1016,30 +1184,26 @@ async function persist(){
 async function loadFromSupabase(accessToken=''){
   showLoading(true);
   try {
-    // Load products
-    const prods = await sbFetch('GET','sl_products','','?order=sort_order.asc&limit=1000');
-    if(prods && prods.length>=0){
-      products = prods.map(p=>({
-        id: p.id,
-        name: p.name,
-        nameEn: p.name_en||'',
-        barcode: p.barcode||'',
-        price: p.price||0,
-        size: p.size||'',
-        material: p.material||'',
-        color: p.color||'',
-        weight: p.weight||'',
-        note: p.note||'',
-        img: p.img||null,
-        foreignPrices: p.foreign_prices||{},
-        channelPrices: p.channel_prices||{},
-        cats: p.cats||[],
-        stock: p.stock,
-        stockLow: p.stock_low||false,
-      }));
-      localStorage.setItem('cp_products', JSON.stringify(products));
-    }
-    // Load settings
+    if(!accessToken)throw new Error('LOGIN_REQUIRED');
+    const {data:catalogData,error:catalogError}=await sbClient.functions.invoke('catalog-read',{body:{accessToken}});
+    if(catalogError||catalogData?.error||!Array.isArray(catalogData?.products)||!Array.isArray(catalogData?.categories))throw new Error(catalogData?.error||'商品資料讀取失敗');
+    categoryIdentity={};
+    categories=catalogData.categories.map(row=>{
+      const name=String(row.name||'').trim();
+      if(name&&row.public_id)categoryIdentity[name]=String(row.public_id);
+      return name;
+    }).filter(Boolean);
+    products=catalogData.products.map(p=>({
+      id:p.id,name:p.name,nameEn:p.name_en||'',barcode:p.barcode||'',price:p.price||0,cost:p.cost||0,
+      size:p.size||'',material:p.material||'',color:p.color||'',weight:p.weight||'',note:p.note||'',
+      img:p.img||null,foreignPrices:p.foreign_prices||{},channelPrices:p.channel_prices||{},
+      cats:p.cats||[],categoryIds:(p.category_ids||[]).map(String),stock:p.stock,stockLow:p.stock_low||false
+    }));
+    products.forEach(product=>{if(!product.categoryIds.length)syncProductCategoryIds(product);});
+    localStorage.setItem('cp_products',JSON.stringify(products));
+    localStorage.setItem('cp_categories',JSON.stringify(categories));
+    localStorage.setItem('cp_category_identity',JSON.stringify(categoryIdentity));
+
     const {data:settingsData,error:settingsError}=await sbClient.functions.invoke('settings-config',{body:{accessToken}});
     const s=settingsData?.settings;
     if(!settingsError && s){
@@ -1054,19 +1218,15 @@ async function loadFromSupabase(accessToken=''){
       };
       localStorage.setItem('cp_settings', JSON.stringify(settings));
     }
-    // Load categories
-    const cats = await sbFetch('GET','sl_categories','','?order=sort_order.asc&limit=200');
-    if(cats && cats.length>0){
-      categories = cats.map(c=>c.name);
-      localStorage.setItem('cp_categories', JSON.stringify(categories));
-    }
   } catch(e){
     console.warn('Supabase load failed, using local cache:', e);
-    // Fallback to localStorage
     products = JSON.parse(localStorage.getItem('cp_products')||'[]');
     settings = JSON.parse(localStorage.getItem('cp_settings')||'null') || settings;
     categories = JSON.parse(localStorage.getItem('cp_categories')||'null') || categories;
+    categoryIdentity=JSON.parse(localStorage.getItem('cp_category_identity')||'{}');
   }
+  products=sortProductsByNameFamily(products);
+  localStorage.setItem('cp_products', JSON.stringify(products));
   showLoading(false);
 }
 
@@ -1101,6 +1261,9 @@ async function enterSupplier(){
   document.getElementById('gate').style.display='none';
   document.getElementById('app-supplier').style.display='flex';
   startAutoUpload();
+  setupAutoPing();
+  setupAutoBackup();
+  setupMonthlyFullBackup();
   loadFromSupabase(supplierAccessToken).then(()=>{
     renderProducts(); renderSettingsForms(); populateExportSelects();
     document.getElementById('set-brand').value=settings.brand||'';
@@ -1173,6 +1336,54 @@ function getAllCats(){
   return [...set].sort();
 }
 
+function normalizedProductName(p){
+  return String(p?.name||p?.nameEn||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
+}
+function longestCommonNamePart(a,b){
+  const left=Array.from(normalizedProductName(a)),right=Array.from(normalizedProductName(b));
+  if(!left.length||!right.length)return 0;
+  let previous=new Array(right.length+1).fill(0),longest=0;
+  for(let i=1;i<=left.length;i++){
+    const current=new Array(right.length+1).fill(0);
+    for(let j=1;j<=right.length;j++){
+      if(left[i-1]===right[j-1]){
+        current[j]=previous[j-1]+1;
+        if(current[j]>longest)longest=current[j];
+      }
+    }
+    previous=current;
+  }
+  return longest;
+}
+function productsShareNameFamily(a,b){
+  const catA=(a?.cats||[])[0]||'',catB=(b?.cats||[])[0]||'';
+  if(catA&&catB&&catA!==catB)return false;
+  const lenA=Array.from(normalizedProductName(a)).length,lenB=Array.from(normalizedProductName(b)).length;
+  const shorter=Math.min(lenA,lenB);
+  if(shorter<2)return false;
+  const common=longestCommonNamePart(a,b);
+  return common>=4||(common>=2&&common/shorter>=0.55);
+}
+function sortProductsByNameFamily(list){
+  const items=[...(list||[])];
+  if(items.length<2)return items;
+  const parent=items.map((_,index)=>index);
+  const find=index=>{while(parent[index]!==index){parent[index]=parent[parent[index]];index=parent[index];}return index;};
+  const join=(a,b)=>{const rootA=find(a),rootB=find(b);if(rootA!==rootB)parent[rootB]=rootA;};
+  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++)if(productsShareNameFamily(items[i],items[j]))join(i,j);
+  const groups=new Map();
+  items.forEach((item,index)=>{const root=find(index);if(!groups.has(root))groups.set(root,[]);groups.get(root).push({item,index});});
+  const categoryRank=name=>{const index=categories.indexOf(name);return index>=0?index:(name?categories.length:categories.length+1);};
+  const collator=new Intl.Collator('zh-Hant',{numeric:true,sensitivity:'base'});
+  return [...groups.values()].sort((left,right)=>{
+    const catLeft=(left[0].item.cats||[])[0]||'',catRight=(right[0].item.cats||[])[0]||'';
+    const rankDiff=categoryRank(catLeft)-categoryRank(catRight);
+    if(rankDiff)return rankDiff;
+    if(catLeft!==catRight)return collator.compare(catLeft,catRight);
+    return Math.min(...left.map(entry=>entry.index))-Math.min(...right.map(entry=>entry.index));
+  }).flatMap(group=>group.sort((a,b)=>a.index-b.index).map(entry=>entry.item));
+}
+
 function renderProducts(){
   const q=(document.getElementById('search-input').value||'').toLowerCase();
   let list=products.filter(p=>
@@ -1180,14 +1391,22 @@ function renderProducts(){
     (p.nameEn||'').toLowerCase().includes(q)
   );
   if(activeCatFilter) list=list.filter(p=>(p.cats||[]).includes(activeCatFilter));
+  if(activeStockFilter==='low')list=list.filter(p=>isLowStock(p));
+  if(activeStockFilter==='out')list=list.filter(p=>isOutOfStock(p));
 
   document.getElementById('sb-count').textContent=products.length;
   const total=products.reduce((s,p)=>s+(parseFloat(p.price)||0),0);
-    const lowCount=products.filter(p=>isLowStock(p)).length;
+  const lowCount=products.filter(p=>isLowStock(p)).length;
+  const outCount=products.filter(p=>isOutOfStock(p)).length;
   document.getElementById('stats-bar').innerHTML=
     `<div class="stat-pill"><div class="stat-val">${products.length}</div><div class="stat-lbl">總商品數</div></div>
      <div class="stat-pill"><div class="stat-val">NT$ ${total.toLocaleString()}</div><div class="stat-lbl">定價總值</div></div>
-     ${lowCount>0?`<div class="stat-pill" style="border-color:var(--err);"><div class="stat-val" style="color:var(--err);">${lowCount}</div><div class="stat-lbl" style="color:var(--err);">庫存不足</div></div>`:''}`;
+     <button type="button" class="stat-pill stat-pill-button stock-low-button${activeStockFilter==='low'?' active':''}" style="border-color:var(--warn);" onclick="toggleLowStockFilter()" aria-pressed="${activeStockFilter==='low'}" title="點擊只顯示庫存不足商品">
+       <div class="stat-val" style="color:var(--warn);">${lowCount}</div><div class="stat-lbl" style="color:var(--warn);">${activeStockFilter==='low'?'✓ 僅顯示庫存不足':'庫存不足（點擊查看）'}</div>
+     </button>
+     <button type="button" class="stat-pill stat-pill-button${activeStockFilter==='out'?' active':''}" style="border-color:var(--err);" onclick="toggleOutOfStockFilter()" aria-pressed="${activeStockFilter==='out'}" title="點擊只顯示無庫存商品">
+       <div class="stat-val" style="color:var(--err);">${outCount}</div><div class="stat-lbl" style="color:var(--err);">${activeStockFilter==='out'?'✓ 僅顯示無庫存':'無庫存（點擊查看）'}</div>
+     </button>`;
 
   // Category filter chips
   const cats=getAllCats();
@@ -1200,7 +1419,8 @@ function renderProducts(){
 
   const g=document.getElementById('product-grid');
   if(!list.length){
-    g.innerHTML=`<div class="empty-state" style="grid-column:1/-1;"><div class="icon">📦</div><p>${q||activeCatFilter?'找不到符合商品':'尚無商品，請新增'}</p></div>`;
+    const emptyText=activeStockFilter==='low'?'目前沒有庫存不足商品':activeStockFilter==='out'?'目前沒有無庫存商品':(q||activeCatFilter?'找不到符合商品':'尚無商品，請新增');
+    g.innerHTML=`<div class="empty-state" style="grid-column:1/-1;"><div class="icon">📦</div><p>${emptyText}</p></div>`;
     return;
   }
 
@@ -1252,6 +1472,7 @@ function renderProducts(){
         </div>
           <div class="card-actions">
             <button class="btn btn-sm" onclick="openPModal('${p.id}')">✏️ 編輯</button>
+            ${isValidEan13(String(p.barcode||''))?`<button class="btn btn-sm" onclick="downloadSavedProductBarcode('${p.id}')">下載條碼 PNG</button>`:''}
             <button class="btn btn-sm btn-danger" onclick="delProduct('${p.id}')">刪除</button>
           </div>
         </div>
@@ -1263,7 +1484,26 @@ function renderProducts(){
 
 function setCatFilter(cat){
   activeCatFilter=cat;
+  activeStockFilter='';
   renderProducts();
+}
+
+function toggleOutOfStockFilter(){
+  activeStockFilter=activeStockFilter==='out'?'':'out';
+  activeCatFilter='';
+  const search=document.getElementById('search-input');
+  if(search)search.value='';
+  renderProducts();
+  if(activeStockFilter==='out')setTimeout(()=>document.getElementById('product-grid')?.scrollIntoView({behavior:'smooth',block:'start'}),50);
+}
+
+function toggleLowStockFilter(){
+  activeStockFilter=activeStockFilter==='low'?'':'low';
+  activeCatFilter='';
+  const search=document.getElementById('search-input');
+  if(search)search.value='';
+  renderProducts();
+  if(activeStockFilter==='low')setTimeout(()=>document.getElementById('product-grid')?.scrollIntoView({behavior:'smooth',block:'start'}),50);
 }
 
 // ── Drag & Drop ──
@@ -1298,6 +1538,122 @@ function onDrop(e, targetId){
   renderProducts();
 }
 
+const EAN13_L=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const EAN13_G=['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+const EAN13_R=['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+const EAN13_PARITY=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+function ean13CheckDigit(firstTwelve){
+  const digits=String(firstTwelve||'');
+  if(!/^\d{12}$/.test(digits))return null;
+  const sum=[...digits].reduce((total,digit,index)=>total+Number(digit)*(index%2===0?1:3),0);
+  return (10-(sum%10))%10;
+}
+function isValidEan13(value){
+  const code=String(value||'');
+  return /^\d{13}$/.test(code)&&ean13CheckDigit(code.slice(0,12))===Number(code[12]);
+}
+function barcodeCategoryInfo(category){
+  const validProducts=products.filter(product=>{
+    const code=String(product.barcode||'');
+    return (product.cats||[])[0]===category&&/^20\d{11}$/.test(code)&&isValidEan13(code);
+  });
+  const codeStats=new Map();
+  validProducts.forEach(product=>{
+    const code=String(product.barcode).slice(2,5),serial=Number(String(product.barcode).slice(5,12));
+    const stat=codeStats.get(code)||{count:0,maxSerial:0};
+    stat.count++;stat.maxSerial=Math.max(stat.maxSerial,serial);codeStats.set(code,stat);
+  });
+  let categoryCode='';
+  if(codeStats.size){
+    categoryCode=[...codeStats.entries()].sort((a,b)=>b[1].count-a[1].count||b[1].maxSerial-a[1].maxSerial)[0][0];
+  }else{
+    const usedCodes=products.map(product=>String(product.barcode||'')).filter(code=>/^20\d{11}$/.test(code)&&isValidEan13(code)).map(code=>Number(code.slice(2,5))).filter(Number.isFinite);
+    const nextCode=Math.max(0,...usedCodes)+1;
+    if(nextCode>999)throw new Error('商品類型代碼已用完，請聯絡系統管理員');
+    categoryCode=String(nextCode).padStart(3,'0');
+  }
+  const sameCode=products.map(product=>String(product.barcode||'')).filter(code=>code.startsWith('20'+categoryCode)&&/^20\d{11}$/.test(code)&&isValidEan13(code));
+  const maxSerial=sameCode.reduce((max,code)=>Math.max(max,Number(code.slice(5,12))||0),0);
+  return {categoryCode,maxSerial};
+}
+function nextBarcodeForCategory(category){
+  if(!category)throw new Error('請先選擇商品分類');
+  const {categoryCode,maxSerial}=barcodeCategoryInfo(category),existing=new Set(products.map(product=>String(product.barcode||'')).filter(Boolean));
+  for(let serial=maxSerial+1;serial<=9999999;serial++){
+    const firstTwelve='20'+categoryCode+String(serial).padStart(7,'0');
+    const barcode=firstTwelve+ean13CheckDigit(firstTwelve);
+    if(!existing.has(barcode))return barcode;
+  }
+  throw new Error(`「${category}」的條碼流水號已用完`);
+}
+function validateProductBarcode(value,excludeId=editingId){
+  const code=String(value||'').trim();
+  if(!code)return {ok:false,message:'尚未產生條碼'};
+  if(!/^\d{13}$/.test(code))return {ok:false,message:'條碼必須是 13 位數字'};
+  if(!isValidEan13(code))return {ok:false,message:'EAN-13 檢查碼不正確，請重新自動產生'};
+  const duplicate=products.find(product=>String(product.id)!==String(excludeId||'')&&String(product.barcode||'')===code);
+  if(duplicate)return {ok:false,message:`條碼已被「${duplicate.name||duplicate.nameEn||'其他商品'}」使用`};
+  return {ok:true,message:'條碼格式正確，且未與現有商品重複'};
+}
+function ean13Pattern(code){
+  if(!isValidEan13(code))return '';
+  const first=Number(code[0]),parity=EAN13_PARITY[first];
+  let pattern='101';
+  for(let index=1;index<=6;index++)pattern+=(parity[index-1]==='L'?EAN13_L:EAN13_G)[Number(code[index])];
+  pattern+='01010';
+  for(let index=7;index<=12;index++)pattern+=EAN13_R[Number(code[index])];
+  return pattern+'101';
+}
+function drawEan13Barcode(canvas,code){
+  if(!canvas||!isValidEan13(code))return false;
+  const ctx=canvas.getContext('2d'),width=357,height=92,pattern=ean13Pattern(code),quiet=8,moduleWidth=(width-quiet*2)/95;
+  canvas.width=width;canvas.height=height;
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+  ctx.fillStyle='#111';
+  for(let index=0;index<pattern.length;index++){
+    if(pattern[index]!=='1')continue;
+    const left=Math.round(quiet+index*moduleWidth),right=Math.round(quiet+(index+1)*moduleWidth);
+    const guard=index<3||(index>=45&&index<50)||index>=92;
+    ctx.fillRect(left,3,Math.max(1,right-left),guard?62:58);
+  }
+  ctx.font='20px "DM Mono",monospace';ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillStyle='#111';
+  ctx.fillText(code[0],quiet+moduleWidth*1.1,88);
+  for(let index=0;index<6;index++)ctx.fillText(code[index+1],quiet+(3+index*7+3.5)*moduleWidth,88);
+  for(let index=0;index<6;index++)ctx.fillText(code[index+7],quiet+(50+index*7+3.5)*moduleWidth,88);
+  return true;
+}
+function updateProductBarcodeUI(){
+  const input=document.getElementById('p-barcode'),preview=document.getElementById('p-barcode-preview'),status=document.getElementById('p-barcode-status'),download=document.getElementById('p-barcode-download'),canvas=document.getElementById('p-barcode-canvas');
+  if(!input||!preview||!status||!download||!canvas)return;
+  const code=input.value.trim(),result=validateProductBarcode(code);
+  preview.style.display=code?'flex':'none';
+  status.textContent=result.message;status.className='barcode-status '+(result.ok?'ok':'error');download.disabled=!result.ok;
+  if(result.ok)drawEan13Barcode(canvas,code);else{const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);}
+}
+function generateProductBarcode(silent=false){
+  try{
+    const category=currentCats[0]||'',barcode=nextBarcodeForCategory(category),input=document.getElementById('p-barcode');
+    if(!input)return '';
+    input.value=barcode;autoGeneratedBarcode=barcode;updateProductBarcodeUI();return barcode;
+  }catch(error){if(!silent)alert(error.message||'條碼產生失敗');return '';}
+}
+function downloadBarcodeCanvas(code,name){
+  if(!isValidEan13(code)){alert('條碼格式不正確，無法下載');return;}
+  const canvas=document.createElement('canvas');drawEan13Barcode(canvas,code);
+  canvas.toBlob(blob=>{
+    if(!blob)return;
+    const link=document.createElement('a'),safeName=String(name||'product').replace(/[\\/:*?"<>|]+/g,'_').trim()||'product';
+    link.href=URL.createObjectURL(blob);link.download=`${safeName}_${code}_barcode.png`;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  },'image/png');
+}
+function downloadCurrentProductBarcode(){
+  downloadBarcodeCanvas(document.getElementById('p-barcode')?.value.trim()||'',document.getElementById('p-name')?.value.trim()||'product');
+}
+function downloadSavedProductBarcode(id){
+  const product=products.find(item=>String(item.id)===String(id));
+  if(product)downloadBarcodeCanvas(String(product.barcode||''),product.name||product.nameEn||'product');
+}
+
 function renderCatCheckboxes(){
   const box=document.getElementById('p-cat-checkboxes');
   if(!box) return;
@@ -1316,10 +1672,13 @@ function toggleCat(cat, checked){
   if(checked && !currentCats.includes(cat)) currentCats.push(cat);
   else if(!checked) currentCats=currentCats.filter(c=>c!==cat);
   renderCatCheckboxes();
+  const input=document.getElementById('p-barcode'),primary=currentCats[0]||'';
+  if(!editingId&&primary&&input&&(!input.value||input.value===autoGeneratedBarcode))generateProductBarcode(true);
+  else updateProductBarcodeUI();
 }
 
 // ── Category Management Page ──
-function renameCategory(idx, newName){
+async function renameCategory(idx, newName){
   if(!newName) return;
   const oldName = categories[idx];
   if(oldName === newName) return;
@@ -1328,15 +1687,23 @@ function renameCategory(idx, newName){
     renderCategoryManagePage(); // reset input
     return;
   }
-  // Update category list
+  const permanentId=ensureCategoryId(oldName);
+  // Update category list without changing its permanent ID
   categories[idx] = newName;
+  delete categoryIdentity[oldName];
+  categoryIdentity[newName]=permanentId;
   // Update all products that have this category
   products.forEach(p=>{
     if(p.cats && p.cats.includes(oldName)){
       p.cats = p.cats.map(c => c===oldName ? newName : c);
     }
   });
-  persist();
+  const synced=await persist();
+  if(!synced){
+    categories[idx]=oldName;delete categoryIdentity[newName];categoryIdentity[oldName]=permanentId;
+    products.forEach(p=>{if(p.cats)p.cats=p.cats.map(c=>c===newName?oldName:c);});
+    renderCategoryManagePage();renderProducts();return;
+  }
   renderCategoryManagePage();
   renderProducts();
   showToast(`✅ 分類已從「${oldName}」改為「${newName}」`);
@@ -1383,21 +1750,24 @@ function addNewCategory(){
   if(!val){alert('請輸入分類名稱');return;}
   if(categories.includes(val)){alert('此分類已存在');return;}
   categories.push(val);
+  ensureCategoryId(val);
   inp.value='';
   persist();
   renderCategoryManagePage();
   renderProducts(); // refresh filter chips
 }
-function deleteCategory(idx){
+async function deleteCategory(idx){
   const cat=categories[idx];
   const count=products.filter(p=>(p.cats||[]).includes(cat)).length;
-  if(count>0&&!confirm(`「${cat}」底下有 ${count} 件商品，刪除分類後商品不會消失只是移除此分類標籤。確定刪除？`)) return;
-  // remove from all products
-  products.forEach(p=>{if(p.cats)p.cats=p.cats.filter(c=>c!==cat);});
-  categories.splice(idx,1);
-  persist();
-  renderCategoryManagePage();
-  renderProducts();
+  if(count>0){alert(`「${cat}」仍有 ${count} 件商品，請先將商品移到其他分類再刪除。`);return;}
+  if(!confirm(`確定刪除空分類「${cat}」？`))return;
+  const categoryId=ensureCategoryId(cat);
+  const {data,error}=await sbClient.functions.invoke('admin-catalog',{body:{action:'delete-category',accessToken:supplierAccessToken,categoryId}});
+  if(error||data?.error){alert(`分類刪除失敗：${data?.error||'請稍後再試'}`);return;}
+  categories.splice(idx,1);delete categoryIdentity[cat];
+  localStorage.setItem('cp_categories',JSON.stringify(categories));
+  localStorage.setItem('cp_category_identity',JSON.stringify(categoryIdentity));
+  renderCategoryManagePage();renderProducts();
 }
 function saveCategoriesPage(){
   persist();
@@ -1406,12 +1776,12 @@ function saveCategoriesPage(){
 }
 
 function openPModal(id){
-  editingId=id||null; currentImg=null;
+  editingId=id||null; currentImg=null; autoGeneratedBarcode='';
   document.getElementById('p-modal-title').textContent=id?'編輯商品':'新增商品';
   const pdata=id?products.find(p=>p.id===id):{};
   document.getElementById('p-name').value=pdata.name||'';
   document.getElementById('p-name-en').value=pdata.nameEn||'';
-  ['barcode','price','size','material','color','weight','note'].forEach(f=>{
+  ['barcode','price','cost','size','material','color','weight','note'].forEach(f=>{
     document.getElementById('p-'+f).value=pdata[f]||'';});
   if(id) currentImg=products.find(p=>p.id===id).img||null;
   document.getElementById('img-prev').style.display=currentImg?'':'none';
@@ -1436,31 +1806,50 @@ function openPModal(id){
         </div>`).join('')
     : '<div style="font-size:12px;color:var(--hint);">請先在設定中新增外幣匯率</div>';
 
-  // render channel-specific price fields
+  // render channel-specific visibility, pricing and commission fields
   const chPrices = pdata.channelPrices||{};
   document.getElementById('p-channel-prices').innerHTML = settings.channels.length
     ? settings.channels.map((ch,i)=>{
         const saved = chPrices[ch.name]||{};
         return `
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:9px 12px;border:1px solid var(--border);border-radius:var(--rs);background:${saved.enabled?'var(--accent-l)':'var(--surface)'};" id="p-ch-row-${i}">
-          <input type="checkbox" id="p-ch-en-${i}" ${saved.enabled?'checked':''}
-            onchange="document.getElementById('p-ch-row-${i}').style.background=this.checked?'var(--accent-l)':'var(--surface)';document.getElementById('p-ch-price-${i}').disabled=!this.checked;"
-            style="width:15px;height:15px;accent-color:var(--accent);flex-shrink:0;">
-          <label style="font-size:13px;font-weight:500;flex:0 0 140px;cursor:pointer;" for="p-ch-en-${i}">${x(ch.name)}</label>
-          <div style="display:flex;align-items:center;gap:6px;flex:1;">
-            <span style="font-size:12px;color:var(--muted);">特定台幣定價：NT$</span>
-            <input class="form-input" id="p-ch-price-${i}" type="number" step="1"
-              placeholder="${pdata.price||'同預設定價'}"
-              value="${saved.price||''}" ${saved.enabled?'':'disabled'}
-              style="width:110px;">
+        <div style="margin-bottom:10px;padding:11px 12px;border:1px solid var(--border);border-radius:var(--rs);background:var(--surface);" id="p-ch-row-${i}">
+          <div style="font-size:13px;font-weight:600;margin-bottom:9px;">${x(ch.name)}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px 14px;">
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;">
+              <input type="checkbox" id="p-ch-en-${i}" ${saved.enabled?'checked':''} onchange="updateProductChannelRuleRow(${i})" style="width:15px;height:15px;accent-color:var(--accent);">
+              <span>特定台幣定價：NT$</span>
+              <input class="form-input" id="p-ch-price-${i}" type="number" min="0" step="1" placeholder="${pdata.price||'同預設定價'}" value="${saved.price||''}" ${saved.enabled?'':'disabled'} style="width:100px;">
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;color:var(--err);">
+              <input type="checkbox" id="p-ch-hide-${i}" ${saved.hidden?'checked':''} onchange="updateProductChannelRuleRow(${i})" style="width:15px;height:15px;accent-color:var(--err);">
+              對此通路隱藏商品
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;">
+              <input type="checkbox" id="p-ch-rate-en-${i}" ${saved.customRateEnabled?'checked':''} onchange="updateProductChannelRuleRow(${i})" style="width:15px;height:15px;accent-color:var(--warn);">
+              <span>商品專屬抽成</span>
+              <input class="form-input" id="p-ch-rate-${i}" type="number" min="0" max="100" step="0.1" placeholder="%" value="${saved.customRate??''}" ${saved.customRateEnabled?'':'disabled'} style="width:82px;">
+              <span>%</span>
+            </label>
           </div>
+          <div style="font-size:10px;color:var(--hint);margin-top:7px;">專屬抽成會取代此商品在該通路的百分比抽成；固定費用仍照通路設定計算。</div>
         </div>`;
       }).join('')
     : '<div style="font-size:12px;color:var(--hint);">請先在設定中新增通路商</div>';
+  settings.channels.forEach((_,index)=>updateProductChannelRuleRow(index));
 
   document.getElementById('p-modal').classList.remove('hidden');
+  updateProductBarcodeUI();
 }
-function closePModal(){document.getElementById('p-modal').classList.add('hidden');}
+function updateProductChannelRuleRow(index){
+  const priceEnabled=document.getElementById('p-ch-en-'+index)?.checked;
+  const hidden=document.getElementById('p-ch-hide-'+index)?.checked;
+  const rateEnabled=document.getElementById('p-ch-rate-en-'+index)?.checked;
+  const price=document.getElementById('p-ch-price-'+index),rate=document.getElementById('p-ch-rate-'+index),row=document.getElementById('p-ch-row-'+index);
+  if(price)price.disabled=!priceEnabled;
+  if(rate)rate.disabled=!rateEnabled;
+  if(row)row.style.background=hidden?'var(--err-bg)':rateEnabled?'var(--warn-bg)':priceEnabled?'var(--accent-l)':'var(--surface)';
+}
+function closePModal(){autoGeneratedBarcode='';document.getElementById('p-modal').classList.add('hidden');}
 function handleImg(ev){
   const f=ev.target.files[0]; if(!f) return;
   currentImgFile = f;
@@ -1473,12 +1862,21 @@ function handleImg(ev){
 async function saveProduct(){
   const name=document.getElementById('p-name').value.trim();
   if(!name){alert('請輸入商品名稱');return;}
+  if(!editingId&&!currentCats.length){alert('請先選擇商品分類，系統才能依類型產生條碼');return;}
+  let barcode=document.getElementById('p-barcode').value.trim();
+  if(!barcode&&!editingId)barcode=generateProductBarcode(true);
+  if(!barcode&&!editingId){alert('條碼產生失敗，請確認已選擇商品分類');return;}
+  if(barcode){
+    const barcodeValidation=validateProductBarcode(barcode);
+    if(!barcodeValidation.ok){alert(barcodeValidation.message);return;}
+  }
 
   const saveBtn = document.querySelector('#p-modal .modal-footer .btn-primary');
   const oldBtnText = saveBtn ? saveBtn.textContent : '';
   if(saveBtn){ saveBtn.disabled=true; saveBtn.textContent='儲存中...'; }
 
   try{
+    const productsBeforeSave=products.slice();
     // collect foreign currency prices
     const foreignPrices={};
     settings.currencies.filter(c=>c.code!=='TWD').forEach(c=>{
@@ -1491,9 +1889,16 @@ async function saveProduct(){
     settings.channels.forEach((ch,i)=>{
       const enEl=document.getElementById('p-ch-en-'+i);
       const prEl=document.getElementById('p-ch-price-'+i);
-      if(enEl&&enEl.checked){
-        channelPrices[ch.name]={enabled:true, price:parseFloat(prEl&&prEl.value)||0};
+      const hideEl=document.getElementById('p-ch-hide-'+i),rateEnEl=document.getElementById('p-ch-rate-en-'+i),rateEl=document.getElementById('p-ch-rate-'+i);
+      const rule={};
+      if(enEl?.checked){rule.enabled=true;rule.price=parseFloat(prEl?.value)||0;}
+      if(hideEl?.checked)rule.hidden=true;
+      if(rateEnEl?.checked){
+        const raw=String(rateEl?.value??'').trim(),rate=Number(raw);
+        if(raw===''||!Number.isFinite(rate)||rate<0||rate>100)throw new Error(`「${ch.name}」的商品專屬抽成必須是 0～100%`);
+        rule.customRateEnabled=true;rule.customRate=rate;
       }
+      if(Object.keys(rule).length)channelPrices[ch.name]=rule;
     });
 
     const productId = editingId || Date.now().toString();
@@ -1507,8 +1912,9 @@ async function saveProduct(){
 
     const d={id:productId,name,
       nameEn:document.getElementById('p-name-en').value.trim(),
-      barcode:document.getElementById('p-barcode').value.trim(),
+      barcode,
       price:document.getElementById('p-price').value,
+      cost:document.getElementById('p-cost').value,
       size:document.getElementById('p-size').value.trim(),
       material:document.getElementById('p-material').value.trim(),
       color:document.getElementById('p-color').value.trim(),
@@ -1516,11 +1922,18 @@ async function saveProduct(){
       note:document.getElementById('p-note').value.trim(),
       img:finalImg, foreignPrices, channelPrices,
       cats:[...currentCats],
+      categoryIds:currentCats.map(ensureCategoryId),
       stock: document.getElementById('p-stock').value!=='' ? parseInt(document.getElementById('p-stock').value) : null,
       stockLow: document.getElementById('p-stock-override').checked || false};
     if(editingId) products[products.findIndex(p=>p.id===editingId)]=d;
     else products.push(d);
-    await persist();
+    products=sortProductsByNameFamily(products);
+    const synced=await persist();
+    if(!synced){
+      products=productsBeforeSave;
+      localStorage.setItem('cp_products',JSON.stringify(products));
+      throw new Error('商品未能同步到雲端；請確認條碼沒有重複後再試');
+    }
     closePModal();
     renderProducts();
     showToast('✅ 商品已儲存並同步到雲端');
@@ -1533,12 +1946,10 @@ async function saveProduct(){
 }
 async function delProduct(id){
   if(!confirm('確定刪除？'))return;
+  const {data,error}=await sbClient.functions.invoke('admin-catalog',{body:{action:'delete-product',accessToken:supplierAccessToken,productId:id}});
+  if(error||data?.error){alert(`商品刪除失敗：${data?.error||'請稍後再試'}`);return;}
   products=products.filter(p=>p.id!==id);
-  // Delete from Supabase
-  try{ await sbFetch('DELETE','sl_products','',`?id=eq.${id}`); }
-  catch(e){ console.warn('Delete sync failed',e); }
-  await persist();
-  renderProducts();
+  localStorage.setItem('cp_products',JSON.stringify(products));renderProducts();
 }
 
 // ── SETTINGS ──
@@ -1643,7 +2054,7 @@ function isOutOfStock(p){
 function removeUnavailableOrderQtys(){
   let changed=false;
   products.forEach(p=>{
-    if(isOutOfStock(p) && orderQtys[p.id]){
+    if((isOutOfStock(p)||isProductHiddenForChannel(p,buyerChannel)) && orderQtys[p.id]){
       delete orderQtys[p.id];
       changed=true;
     }
@@ -1671,6 +2082,38 @@ function stockBadgeAdmin(p){
 
 // ── PRICE HELPERS ──
 
+function productChannelRule(product,ch){
+  return product&&ch?((product.channelPrices||{})[ch.name]||{}):{};
+}
+function isProductHiddenForChannel(product,ch){
+  return productChannelRule(product,ch).hidden===true;
+}
+function visibleProductsForChannel(ch){
+  return ch?products.filter(product=>!isProductHiddenForChannel(product,ch)):[...products];
+}
+function channelFixedFee(ch){
+  return (ch?.fees||[]).filter(fee=>fee.type==='fixed').reduce((sum,fee)=>sum+(parseFloat(fee.value)||0),0);
+}
+function effectiveChannelPercentage(product,ch){
+  const rule=productChannelRule(product,ch);
+  if(rule.customRateEnabled===true){
+    const rate=Number(rule.customRate);
+    if(Number.isFinite(rate))return Math.min(100,Math.max(0,rate));
+  }
+  return (ch?.fees||[]).filter(fee=>fee.type==='pct').reduce((sum,fee)=>sum+(parseFloat(fee.value)||0),0);
+}
+function hasCustomChannelPercentage(product,ch){
+  return productChannelRule(product,ch).customRateEnabled===true;
+}
+function effectiveProductFees(product,ch){
+  const fees=ch?.fees||[];
+  if(!hasCustomChannelPercentage(product,ch))return fees;
+  return [{label:'商品專屬抽成',type:'pct',value:effectiveChannelPercentage(product,ch),note:''},...fees.filter(fee=>fee.type==='fixed')];
+}
+function productFeeDescription(product,ch,isEnglish=false,separator=' | '){
+  return effectiveProductFees(product,ch).map(fee=>`${hasCustomChannelPercentage(product,ch)&&fee.type==='pct'?(isEnglish?'Product-specific commission':'商品專屬抽成'):(fee.label||'fee')}: ${fee.type==='pct'?fee.value+'%':'NT$'+(parseFloat(fee.value)||0)}`).join(separator);
+}
+
 // Get effective TWD base price for a product, respecting channel-specific override
 function getBaseTwd(product, ch){
   if(!product) return 0;
@@ -1683,14 +2126,13 @@ function getBaseTwd(product, ch){
 
 // (getDisplayTwd removed - unused)
 
-function calcFinal(twdPrice, ch){
+function calcFinal(twdPrice, ch, product=null){
   // 採購金額 = 商品定價 × (1 - 通路抽成率) + 固定費用
   // 例：300 × (1-45%) = 165
   let p=parseFloat(twdPrice)||0;
   if(ch){
-    const fees=ch.fees||[];
-    const pct=fees.filter(f=>f.type==='pct').reduce((s,f)=>s+(parseFloat(f.value)||0),0);
-    const fix=fees.filter(f=>f.type==='fixed').reduce((s,f)=>s+(parseFloat(f.value)||0),0);
+    const pct=effectiveChannelPercentage(product,ch);
+    const fix=channelFixedFee(ch);
     p = p * (1 - pct/100) + fix;
   }
   return p;
@@ -1709,15 +2151,14 @@ function calcProductPrice(product, ch, curr){
     const fpVal = parseFloat(fp);
     let finalAmt = fpVal;
     if(ch){
-      const fees=ch.fees||[];
-      const pct=fees.filter(f=>f.type==='pct').reduce((s,f)=>s+(parseFloat(f.value)||0),0);
-      const fix=fees.filter(f=>f.type==='fixed').reduce((s,f)=>s+(parseFloat(f.value)||0),0);
+      const pct=effectiveChannelPercentage(product,ch);
+      const fix=channelFixedFee(ch);
       // fix is in TWD, convert to curr
       finalAmt = fpVal * (1 - pct/100) + fix * curr.rate;
     }
     return { displayAmt: finalAmt, baseTwd, isForeignOverride: true, foreignOverrideAmt: fpVal };
   } else {
-    const finalTwd = calcFinal(baseTwd, ch);
+    const finalTwd = calcFinal(baseTwd, ch, product);
     return { displayAmt: finalTwd * curr.rate, baseTwd, isForeignOverride: false };
   }
 }
@@ -1762,6 +2203,7 @@ function exportCatXlsx(){
   const curr=settings.currencies.find(c=>c.code===document.getElementById('exp-currency').value)||settings.currencies[0];
   const ci=document.getElementById('exp-channel').value;
   const ch=ci!==''?settings.channels[parseInt(ci)]:null;
+  const exportProducts=visibleProductsForChannel(ch);
   const title=document.getElementById('cat-title').value||L.title;
   const today=new Date().toLocaleDateString('en-CA');
   const feeDesc=(ch?(ch.fees||[]).map(f=>`${f.label||'Fee'}: ${f.type==='pct'?f.value+'%':'TWD '+(parseFloat(f.value)||0)}`).join(' | '):'N/A');
@@ -1769,12 +2211,12 @@ function exportCatXlsx(){
   const infoRows=[
     [L.catalogTitle, title], [L.channel, ch?ch.name:L.noChannel], [L.currency, `${curr.name} (${curr.code})`],
     [L.rate, curr.rate!==1?`1 TWD = ${curr.rate} ${curr.code}`:L.base], [L.fees, feeDesc], [L.date, today],
-    [L.totalProducts, products.length], [L.language, expLang==='zh'?'中文':expLang==='en'?'English':expLang==='ja'?'日本語':'한국어'], [L.brand, settings.brand||'—'],
+    [L.totalProducts, exportProducts.length], [L.language, expLang==='zh'?'中文':expLang==='en'?'English':expLang==='ja'?'日本語':'한국어'], [L.brand, settings.brand||'—'],
   ];
   const baseHeader=['#',L.productName,L.englishName,L.barcode,L.size,L.material,L.color,L.weight,L.basePrice,L.channelPrice,`${L.purchase}(${curr.code})`,L.priceType,L.notes];
   const fpHeaders=foreignCodes.map(code=>`${L.customPrice}(${code})`);
   const fullHeader=[...baseHeader,...fpHeaders];
-  const dataRows=products.map((p,idx)=>{
+  const dataRows=exportProducts.map((p,idx)=>{
     const pi=calcProductPrice(p,ch,curr);
     const chOv=(p.channelPrices||{})[ch?ch.name:'']||{};
     const hasChOv=chOv.enabled&&chOv.price>0;
@@ -1819,21 +2261,22 @@ function renderCatalog(){
   const isForeign=expLang!=='zh';
   const curr=settings.currencies.find(c=>c.code===document.getElementById('exp-currency').value)||settings.currencies[0];
   const ci=document.getElementById('exp-channel').value;
+  const ch=ci!==''?settings.channels[parseInt(ci)]:null;
+  const catalogProducts=visibleProductsForChannel(ch);
 
   // update preview info bar
   const infoEl=document.getElementById('exp-preview-info');
   const infoTxt=document.getElementById('exp-info-text');
-  if(infoEl&&infoTxt&&products.length){
+  if(infoEl&&infoTxt&&catalogProducts.length){
     const chName=ci!==''?settings.channels[parseInt(ci)].name:L.noChannel;
     const langName=expLang==='zh'?'中文':expLang==='en'?'English':expLang==='ja'?'日本語':'한국어';
-    infoTxt.textContent=`${products.length} ${L.items} · ${L.channel}: ${chName} · ${L.currency}: ${curr.code} · ${L.language}: ${langName}`;
+    infoTxt.textContent=`${catalogProducts.length} ${L.items} · ${L.channel}: ${chName} · ${L.currency}: ${curr.code} · ${L.language}: ${langName}`;
     infoEl.style.display='block';
   } else if(infoEl){ infoEl.style.display='none'; }
 
-  const ch=ci!==''?settings.channels[parseInt(ci)]:null;
   const title=document.getElementById('cat-title').value||L.title;
   const el=document.getElementById('catalog-preview');
-  if(!products.length){
+  if(!catalogProducts.length){
     el.innerHTML=`<div class="empty-state"><div class="icon">📄</div><p>${L.noProducts}</p></div>`;
     return;
   }
@@ -1851,7 +2294,7 @@ function renderCatalog(){
 
   // Sort products by category order
   const catOrder=Object.fromEntries(categories.map((c,i)=>[c,i]));
-  const sortedProds=[...products].sort((a,b)=>{
+  const sortedProds=[...catalogProducts].sort((a,b)=>{
     const ai=Math.min(...((a.cats||[]).map(c=>catOrder[c]??999)));
     const bi=Math.min(...((b.cats||[]).map(c=>catOrder[c]??999)));
     return ai===bi?products.indexOf(a)-products.indexOf(b):ai-bi;
@@ -1865,7 +2308,7 @@ function renderCatalog(){
         <span>${L.date}：${today}</span>
         <span>${L.currency}：${curr.name}（${curr.code}）</span>
         ${ch?`<span>${L.channel}：${x(ch.name)}</span>`:''}
-        <span>${L.totalProducts}: ${products.length} ${L.items}</span>
+        <span>${L.totalProducts}: ${catalogProducts.length} ${L.items}</span>
       </div>
     </div>
     <table class="cat-table">
@@ -1895,7 +2338,7 @@ function renderCatalog(){
           <div class="price-cell">${fmtProductPrice(p,curr,ch)}</div>
           
         </td>
-        ${curr.code!=='TWD'?`<td class="bc" style="color:var(--ok);font-weight:600;font-size:14px;">NT$ ${Math.round(calcFinal(getBaseTwd(p,ch),ch)).toLocaleString()}</td>`:''}
+        ${curr.code!=='TWD'?`<td class="bc" style="color:var(--ok);font-weight:600;font-size:14px;">NT$ ${Math.round(calcFinal(getBaseTwd(p,ch),ch,p)).toLocaleString()}</td>`:''}
         <td style="text-align:center;font-size:16px;">${(p.stock!=null||p.stockLow)?isLowStock(p)?'<span style=\"color:var(--err);\" title=\"庫存不足\">✗</span>':'<span style=\"color:var(--ok);\" title=\"庫存充足\">✓</span>':'<span style=\"color:var(--hint);\" title=\"未設定\">—</span>'}</td>
         <td style="text-align:center;color:var(--hint);">—</td>
       </tr>`).join('')}
@@ -1990,7 +2433,8 @@ function renderBuyerTable(){
 
   // Group products by first category
   const catGroups={};
-  products.forEach(p=>{
+  products.forEach(p=>{if(isProductHiddenForChannel(p,ch))delete orderQtys[p.id];});
+  visibleProductsForChannel(ch).forEach(p=>{
     const cat=(p.cats&&p.cats.length)?p.cats[0]:'';
     if(!catGroups[cat]) catGroups[cat]=[];
     catGroups[cat].push(p);
@@ -2016,7 +2460,7 @@ function renderBuyerTable(){
     const priceInfo=calcProductPrice(p,ch,curr);
     const unitFinal=priceInfo.displayAmt;
     const sub=unitFinal*qty;
-    const subTwd=calcFinal(getBaseTwd(p,ch),ch)*qty;
+    const subTwd=calcFinal(getBaseTwd(p,ch),ch,p)*qty;
     const displayName=pName(p);
     const subName=(isForeign&&p.nameEn&&p.name)?`<div style="font-size:11px;color:var(--hint);">${x(p.name)}</div>`:'';
     const chOverride=(p.channelPrices||{})[ch.name];
@@ -2029,8 +2473,10 @@ function renderBuyerTable(){
     const basePriceDisp=hasFp
       ?`<div class="price-cell" style="font-size:13px;">${fmtAmt(parseFloat(fpVal),curr)}</div><div style="font-size:10px;background:var(--ok-bg);color:var(--ok);display:inline-block;padding:1px 6px;border-radius:10px;margin-top:2px;">${isForeign?'Custom Price':'自訂外幣定價'}</div>`
       :`<div>${fmtAmt((parseFloat(priceInfo.baseTwd)||0)*curr.rate,curr)}</div>`;
-    const pctTotal=fees.filter(f=>f.type==='pct').reduce((s,f)=>s+(parseFloat(f.value)||0),0);
-    const calcHint=fees.length?`× (1−${pctTotal.toFixed(0)}%)`:'';
+    const pctTotal=effectiveChannelPercentage(p,ch),customPct=hasCustomChannelPercentage(p,ch);
+    const fixedFeeDesc=fees.filter(f=>f.type==='fixed').map(f=>`${x(f.label||'fee')}：NT$${(parseFloat(f.value)||0).toLocaleString()}${f.note?' ('+x(f.note)+')':''}`).join('<br>');
+    const rowFeeDesc=customPct?`<span style="display:inline-block;background:var(--warn-bg);color:var(--warn);padding:2px 7px;border-radius:10px;font-weight:600;">${isForeign?'Product rate':'商品專屬抽成'}：${pctTotal}%</span>${fixedFeeDesc?'<br>'+fixedFeeDesc:''}`:feeDesc;
+    const calcHint=(pctTotal||channelFixedFee(ch))?`× (1−${pctTotal.toFixed(1)}%)`:'';
     tbodyHtml+=`<tr id="row-${p.id}">
       <td>${p.img?`<img class="cat-thumb zoomable-img" src="${p.img}" data-zoom-src="${p.img}" style="width:160px;height:160px;object-fit:cover;" crossorigin="anonymous" referrerpolicy="no-referrer">`:'<div style="width:160px;height:160px;border-radius:var(--rs);background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:40px;border:1px solid var(--border);">📦</div>'}</td>
       <td>
@@ -2047,7 +2493,7 @@ function renderBuyerTable(){
         ${basePriceDisp}
         <div style="font-size:11px;color:var(--hint);">${baseTwdDisp}</div>
       </td>
-      <td style="font-size:11px;color:var(--muted);max-width:150px;line-height:1.8;">${feeDesc||'—'}</td>
+      <td style="font-size:11px;color:var(--muted);max-width:150px;line-height:1.8;">${rowFeeDesc||'—'}</td>
       <td><div class="price-cell">${fmtAmt(unitFinal,curr)}</div><div style="font-size:11px;color:var(--hint);">${calcHint}</div></td>
       <td>${outOfStock
         ?`<span class="qty-unavailable">${L.out_of_stock}</span>`
@@ -2069,7 +2515,7 @@ function updateRowSub(pid){
   const qty=orderQtys[pid]||0;
   const pi=calcProductPrice(p,ch,curr);
   const sub=pi.displayAmt*qty;
-  const subTwd=calcFinal(getBaseTwd(p,ch),ch)*qty;
+  const subTwd=calcFinal(getBaseTwd(p,ch),ch,p)*qty;
   const subEl=document.getElementById('sub-'+pid);
   const subTwdEl=document.getElementById('subtwd-'+pid);
   if(subEl){
@@ -2087,12 +2533,13 @@ function updateSum(){
   const curr=getBCurr(), ch=buyerChannel, L=I18N[buyerLang]||I18N.zh;
   let items=0,qty=0,totalCurr=0,totalTwd=0;
   products.forEach(p=>{
+    if(isProductHiddenForChannel(p,ch)){delete orderQtys[p.id];return;}
     const q=orderQtys[p.id]||0;
     if(q>0){
       items++; qty+=q;
       const pi=calcProductPrice(p,ch,curr);
       totalCurr+=pi.displayAmt*q;
-      totalTwd+=calcFinal(getBaseTwd(p,ch),ch)*q;
+      totalTwd+=calcFinal(getBaseTwd(p,ch),ch,p)*q;
     }
   });
   document.getElementById('sum-items').textContent=items;
@@ -2110,9 +2557,10 @@ function updateSum(){
 
   const fees=ch.fees||[];
   const feeEl=document.getElementById('sum-fee-breakdown');
-  if(fees.length&&totalCurr>0){
+  const hasCustom=products.some(p=>!isProductHiddenForChannel(p,ch)&&(orderQtys[p.id]||0)>0&&hasCustomChannelPercentage(p,ch));
+  if((fees.length||hasCustom)&&totalCurr>0){
     const parts=fees.map(f=>`<span style="background:var(--surface2);border-radius:20px;padding:2px 9px;margin-right:4px;white-space:nowrap;">${x(f.label||'fee')}：${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0).toLocaleString()}${f.note?' ('+x(f.note)+')':''}</span>`).join('');
-    feeEl.innerHTML=`<span style="font-weight:500;color:var(--text);margin-right:8px;">${L.fees_label}</span>${parts}`;
+    feeEl.innerHTML=`<span style="font-weight:500;color:var(--text);margin-right:8px;">${L.fees_label}</span>${parts}${hasCustom?'<span style="background:var(--warn-bg);color:var(--warn);border-radius:20px;padding:2px 9px;white-space:nowrap;">部分商品使用專屬抽成</span>':''}`;
     feeEl.style.display='block';
   } else { feeEl.style.display='none'; }
 
@@ -2141,7 +2589,7 @@ function resetOrder(){
 }
 function orderPayload(){
   const curr=getBCurr(),ch=buyerChannel;
-  return products.filter(p=>(orderQtys[p.id]||0)>0).map(p=>({productId:p.id,qty:orderQtys[p.id],unitAmount:calcProductPrice(p,ch,curr).displayAmt,unitTwd:calcFinal(getBaseTwd(p,ch),ch)}));
+  return products.filter(p=>!isProductHiddenForChannel(p,ch)&&(orderQtys[p.id]||0)>0).map(p=>({productId:p.id,qty:orderQtys[p.id],unitAmount:calcProductPrice(p,ch,curr).displayAmt,unitTwd:calcFinal(getBaseTwd(p,ch),ch,p)}));
 }
 function orderFlowError(code,message=''){
   const error=new Error(message||code||'ORDER_FAILED');
@@ -2169,6 +2617,7 @@ function orderSaveErrorMessage(e){
   if(code.includes('PENDING_ORDER_EXISTS'))return t('pending_order_exists');
   if(code.includes('LOGIN_REQUIRED'))return ({zh:'登入已逾期，請重新輸入通路代碼。已填寫的商品數量會保留。',en:'Your session has expired. Please sign in again. Your order quantities will be kept.',ja:'ログインの有効期限が切れました。再度ログインしてください。入力した数量は保持されます。',ko:'로그인 세션이 만료되었습니다. 다시 로그인해 주세요. 입력한 수량은 유지됩니다.'}[buyerLang]||'登入已逾期，請重新登入。');
   if(code.includes('INSUFFICIENT_STOCK'))return t('out_of_stock_alert');
+  if(code.includes('PRODUCT_HIDDEN'))return ({zh:'部分商品目前不開放此通路採購，系統已更新商品清單，請重新確認。',en:'Some products are no longer available to this channel. The catalog has been refreshed.',ja:'一部の商品はこの販売チャネルでは購入できません。商品一覧を更新しました。',ko:'일부 상품은 이 채널에서 구매할 수 없습니다. 상품 목록을 새로고침했습니다.'}[buyerLang]||'部分商品目前不開放此通路採購。');
   return ({zh:'訂單送出失敗，請重新整理後再試；若仍失敗請聯絡供應商。',en:'The order could not be submitted. Please refresh and try again, or contact the supplier.',ja:'注文を送信できませんでした。再読み込みして再試行するか、仕入先に連絡してください。',ko:'주문을 전송할 수 없습니다. 새로고침 후 다시 시도하거나 공급업체에 문의해 주세요.'}[buyerLang]||code);
 }
 async function handleOrderSaveFailure(error){
@@ -2183,7 +2632,7 @@ async function handleOrderSaveFailure(error){
   document.getElementById('buyer-err').textContent=({zh:'登入已逾期，重新登入後可繼續剛才的訂單。',en:'Session expired. Sign in again to continue your order.',ja:'ログイン期限が切れました。再ログインすると注文を続けられます。',ko:'로그인이 만료되었습니다. 다시 로그인하면 주문을 계속할 수 있습니다.'}[buyerLang]||'請重新登入後繼續訂單。');
 }
 async function deductStock(){
-  const lines=products.filter(p=>(orderQtys[p.id]||0)>0);
+  const lines=products.filter(p=>!isProductHiddenForChannel(p,buyerChannel)&&(orderQtys[p.id]||0)>0);
   if(!lines.length) return; // nothing to deduct
   lines.forEach(p=>{
     const q=orderQtys[p.id]||0;
@@ -2212,11 +2661,10 @@ function openOrderConfirm(){
   }
   const isEn=buyerLang==='en';
   const isForeign=curr.code!=='TWD';
-  const lines=products.filter(p=>(orderQtys[p.id]||0)>0);
+  const lines=products.filter(p=>!isProductHiddenForChannel(p,ch)&&(orderQtys[p.id]||0)>0);
   if(!lines.length){alert(L.confirm_no_qty);return;}
   const fees=ch.fees||[];
   const feeDesc=fees.map(f=>`${x(f.label||'fee')}：${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0).toLocaleString()}`).join('　');
-  const pctTotal=fees.filter(f=>f.type==='pct').reduce((s,f)=>s+(parseFloat(f.value)||0),0);
   let grand=0,grandTwd=0;
 
   const thS='padding:6px 5px;text-align:left;font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.3px;background:var(--surface2);border-bottom:1px solid var(--border);white-space:normal;vertical-align:bottom;line-height:1.4;word-break:break-word;';
@@ -2227,8 +2675,11 @@ function openOrderConfirm(){
     const pi=calcProductPrice(p,ch,curr);
     const unit=pi.displayAmt, sub=unit*q;
     const baseTwd=getBaseTwd(p,ch);
-    const unitTwd=calcFinal(baseTwd,ch);
+    const unitTwd=calcFinal(baseTwd,ch,p);
     const subTwd=unitTwd*q;
+    const pctTotal=effectiveChannelPercentage(p,ch);
+    const rowFees=effectiveProductFees(p,ch);
+    const customPct=hasCustomChannelPercentage(p,ch);
     grand+=sub; grandTwd+=subTwd;
     const name=pName(p);
     const imgCell=p.img
@@ -2250,7 +2701,7 @@ function openOrderConfirm(){
         ${isForeign?`<div style="font-size:10px;color:var(--hint);">NT$ ${Math.round(baseTwd).toLocaleString()}</div>`:''}
       </td>
       <td style="${tdS}font-size:11px;color:var(--muted);">
-        ${fees.map(f=>`${x(f.label||'fee')}: ${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0)}`).join('<br>')||'—'}
+        ${rowFees.map(f=>`${x(customPct&&f.type==='pct'?(isEn?'Product-specific commission':'商品專屬抽成'):(f.label||'fee'))}: ${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0)}`).join('<br>')||'—'}
         ${pctTotal?`<div style="font-size:10px;font-weight:600;color:var(--muted);">×(1−${pctTotal}%)</div>`:''}
       </td>
       <td style="${tdS}">
@@ -2327,7 +2778,7 @@ async function exportOrderXlsx(){
   const curr=getBCurr(),ch=buyerChannel,L=I18N[buyerLang]||I18N.zh;
   const isEn=buyerLang==='en';
   const isForeign=curr.code!=='TWD';
-  const lines=products.filter(p=>(orderQtys[p.id]||0)>0);
+  const lines=products.filter(p=>!isProductHiddenForChannel(p,ch)&&(orderQtys[p.id]||0)>0);
   const fees=ch.fees||[];
   const feeDesc=fees.map(f=>`${f.label||'fee'}: ${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0)}`).join(' | ');
   const today=new Date().toLocaleDateString('en-CA');
@@ -2365,10 +2816,10 @@ async function exportOrderXlsx(){
     const unit=+pi.displayAmt.toFixed(4);
     const sub=+(unit*q).toFixed(2);
     const baseTwd=getBaseTwd(p,ch);
-    const unitTwd=+calcFinal(baseTwd,ch).toFixed(4);
+    const unitTwd=+calcFinal(baseTwd,ch,p).toFixed(4);
     const subTwd=+(unitTwd*q).toFixed(2);
     grand+=sub; grandTwd+=subTwd;
-    const feeStr=fees.map(f=>`${f.label}: ${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0)}`).join(' | ');
+    const feeStr=productFeeDescription(p,ch,isEn,' | ');
     const stockStatus=isLowStock(p)?(isEn?'Low Stock':'庫存不足'):(p.stock!=null?(isEn?'In Stock':'庫存充足'):'—');
     const row=[
       p.nameEn||p.name,
@@ -2418,14 +2869,14 @@ function buildOrderHtml(curr, ch, lines, grand, grandTwd){
     const pi=calcProductPrice(p,ch,curr);
     const unit=pi.displayAmt;
     const sub=unit*q;
-    const subTwd=calcFinal(getBaseTwd(p,ch),ch)*q;
+    const subTwd=calcFinal(getBaseTwd(p,ch),ch,p)*q;
     const name=(isEn&&p.nameEn)?p.nameEn:p.name;
     return `<tr>
       <td>${x(name)}${isEn&&p.name?`<br><span style="font-size:10px;color:#a09d96;">${x(p.name)}</span>`:''}</td>
       <td>${x(p.barcode||'—')}</td>
       <td>${x(p.size||'—')}</td>
       <td>${x(p.material||'—')}</td>
-      <td class="price">${fmtAmt(unit,curr)}${curr.code!=='TWD'?`<br><span class="twd">NT$ ${Math.round(calcFinal(getBaseTwd(p,ch),ch)).toLocaleString()}</span>`:''}</td>
+      <td class="price">${fmtAmt(unit,curr)}${curr.code!=='TWD'?`<br><span class="twd">NT$ ${Math.round(calcFinal(getBaseTwd(p,ch),ch,p)).toLocaleString()}</span>`:''}</td>
       <td style="text-align:center;">${q}</td>
       <td class="price">${fmtAmt(sub,curr)}${curr.code!=='TWD'?`<br><span class="twd">NT$ ${Math.round(subTwd).toLocaleString()}</span>`:''}</td>
     </tr>`;
@@ -2464,7 +2915,7 @@ function buildPdfOrderHtml(){
   const isForeign=curr.code!=='TWD';
   const today=new Date().toLocaleDateString(isEn?'en-CA':'zh-TW');
   const fees=(ch.fees||[]).map(f=>`${f.label||'fee'}: ${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0)}`).join(' | ');
-  const lines=products.filter(p=>(orderQtys[p.id]||0)>0);
+  const lines=products.filter(p=>!isProductHiddenForChannel(p,ch)&&(orderQtys[p.id]||0)>0);
   let grand=0, grandTwd=0;
 
   const rows=lines.map(p=>{
@@ -2472,9 +2923,9 @@ function buildPdfOrderHtml(){
     const pi=calcProductPrice(p,ch,curr);
     const unit=pi.displayAmt, sub=unit*q;
     const baseTwd=getBaseTwd(p,ch);
-    const unitTwd=calcFinal(baseTwd,ch);
+    const unitTwd=calcFinal(baseTwd,ch,p);
     const subTwd=unitTwd*q;
-    const pctTotal=(ch.fees||[]).filter(f=>f.type==='pct').reduce((s,f)=>s+(parseFloat(f.value)||0),0);
+    const pctTotal=effectiveChannelPercentage(p,ch);
     grand+=sub; grandTwd+=subTwd;
     const name=(isEn&&p.nameEn)?p.nameEn:p.name;
     const imgCell=p.img
@@ -2494,7 +2945,7 @@ function buildPdfOrderHtml(){
         ${isForeign?`<div style="font-size:9px;color:#706e68;">NT$ ${Math.round(baseTwd).toLocaleString()}</div>`:''}
       </td>
       <td style="padding:5px 4px;font-size:9px;color:#706e68;">
-        ${(ch.fees||[]).map(f=>`${f.label}: ${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0)}`).join('<br>')||'—'}
+        ${effectiveProductFees(p,ch).map(f=>`${hasCustomChannelPercentage(p,ch)&&f.type==='pct'?(isEn?'Product-specific commission':'商品專屬抽成'):(f.label||'fee')}: ${f.type==='pct'?f.value+'%':'NT$'+(parseFloat(f.value)||0)}`).join('<br>')||'—'}
         ${pctTotal?`<div style="font-size:9px;font-weight:600;">×(1−${pctTotal}%)</div>`:''}
       </td>
       <td style="padding:5px 4px;">
@@ -2813,7 +3264,7 @@ async function exportOrderPdf(){
     return;
   }
   try{await ensureOrderSaved();}catch(e){await handleOrderSaveFailure(e);return;}
-  const lines=products.filter(p=>(orderQtys[p.id]||0)>0);
+  const lines=products.filter(p=>!isProductHiddenForChannel(p,buyerChannel)&&(orderQtys[p.id]||0)>0);
   if(!lines.length){alert(t('confirm_no_qty'));return;}
   const ch=buyerChannel, curr=getBCurr();
   const today=new Date().toLocaleDateString('en-CA');
@@ -3000,19 +3451,30 @@ function adminOrderCreateChannelChanged(){
   const channelCode=document.getElementById('admin-order-channel')?.value||'';
   const channel=(settings.channels||[]).find(c=>String(c.code||'').toUpperCase()===String(channelCode).toUpperCase());
   const currencySelect=document.getElementById('admin-order-currency');
+  const languageCode=['zh','en','ja','ko'].includes(channel?.lang)?channel.lang:'zh';
+  const languageNames={zh:'繁體中文',en:'English',ja:'日本語',ko:'한국어'};
+  const languageDisplay=document.getElementById('admin-order-language');
+  if(languageDisplay)languageDisplay.textContent=languageNames[languageCode]||'English';
   const currencies=(settings.currencies||[]).filter(c=>String(c.code||'').trim()&&Number(c.rate)>0);
   currencySelect.innerHTML=currencies.map(c=>`<option value="${x(c.code)}">${x(c.name||c.code)}（${x(c.code)}）</option>`).join('');
   const preferred=String(channel?.defaultCurrency||'TWD').toUpperCase();
   if(currencies.some(c=>String(c.code).toUpperCase()===preferred))currencySelect.value=preferred;
   renderAdminOrderCreateItems();
 }
-function addProductToAdminOrder(){
-  const select=document.getElementById('admin-order-product-select');
-  const product=products.find(p=>String(p.id)===String(select?.value||''));
-  if(!product){alert('請先選擇商品');return;}
-  if(isOutOfStock(product)){alert('此商品目前無庫存，無法加入訂單');return;}
-  if(adminNewOrderItems.some(i=>String(i.productId)===String(product.id))){alert('此商品已在訂單中');return;}
-  adminNewOrderItems.push({productId:String(product.id),qty:1});
+function toggleAdminOrderProductChecks(master){
+  document.querySelectorAll('.admin-order-product-check:not(:disabled)').forEach(input=>{input.checked=master.checked;});
+}
+function addSelectedProductsToAdminOrder(){
+  const selected=[...document.querySelectorAll('.admin-order-product-check:checked')].map(input=>String(input.value));
+  if(!selected.length){alert('請先勾選至少一項商品');return;}
+  const included=new Set(adminNewOrderItems.map(item=>String(item.productId)));
+  selected.forEach(productId=>{
+    const product=products.find(p=>String(p.id)===productId);
+    if(product&&!isOutOfStock(product)&&!included.has(productId)){
+      adminNewOrderItems.push({productId,qty:1});
+      included.add(productId);
+    }
+  });
   renderAdminOrderCreateItems();
 }
 function removeProductFromAdminOrder(index){
@@ -3030,21 +3492,26 @@ function adminNewOrderQtyChanged(index,input){
 function renderAdminOrderCreateItems(){
   const {channel,currency}=adminOrderCreateContext(),included=new Set(adminNewOrderItems.map(i=>String(i.productId)));
   const available=products.filter(p=>!included.has(String(p.id)));
-  document.getElementById('admin-order-create-add').innerHTML=`<div class="order-edit-add-row"><div class="form-group"><label class="form-label">加入商品</label><select class="form-select" id="admin-order-product-select"><option value="">選擇中文商品名稱或條碼…</option>${available.map(p=>`<option value="${x(String(p.id))}" ${isOutOfStock(p)?'disabled':''}>${x(p.name||p.nameEn||'未命名商品')}${p.nameEn&&p.nameEn!==p.name?'｜'+x(p.nameEn):''}${p.barcode?'｜'+x(p.barcode):''}${p.stock!=null?'｜庫存 '+Number(p.stock):''}${isOutOfStock(p)?'（無庫存）':''}</option>`).join('')}</select></div><button class="btn" type="button" onclick="addProductToAdminOrder()">＋ 加入商品</button></div>`;
+  document.getElementById('admin-order-create-add').innerHTML=available.length?`<div class="admin-order-picker-tools"><div><div class="form-label" style="margin:0 0 3px;">勾選要加入的商品</div><div style="font-size:11px;color:var(--hint);">可同時勾選多項商品，再一次加入訂單</div></div><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" onchange="toggleAdminOrderProductChecks(this)"> 全選可用商品</label></div><div class="admin-order-picker-list">${available.map(p=>{
+    const disabled=isOutOfStock(p),image=p.img?`<img class="admin-order-product-img" src="${x(p.img)}" crossorigin="anonymous" referrerpolicy="no-referrer" alt="">`:'<div class="admin-order-product-img-ph">📦</div>';
+    return `<label class="admin-order-picker-card${disabled?' disabled':''}"><input class="admin-order-product-check" type="checkbox" value="${x(String(p.id))}" ${disabled?'disabled':''}>${image}<span><span class="admin-order-product-name">${x(p.name||p.nameEn||'未命名商品')}</span>${p.nameEn&&p.nameEn!==p.name?`<span class="admin-order-product-sub">${x(p.nameEn)}</span>`:''}<span class="admin-order-product-meta">${x(p.barcode||'無條碼')}</span><span style="display:block;margin-top:4px;">${stockBadgeAdmin(p)}</span></span></label>`;
+  }).join('')}</div><div style="display:flex;justify-content:flex-end;margin-top:10px;"><button class="btn btn-primary" type="button" onclick="addSelectedProductsToAdminOrder()">＋ 加入已勾選商品</button></div>`:'<div class="admin-order-create-empty" style="padding:18px;">所有商品都已加入訂單</div>';
   const body=document.getElementById('admin-order-create-items');
   if(!adminNewOrderItems.length){body.innerHTML='<div class="admin-order-create-empty">尚未加入商品</div>';renderAdminOrderCreateSummary();return;}
-  body.innerHTML=`<div style="overflow-x:auto;"><table class="order-edit-table"><thead><tr><th style="width:66px;">縮圖</th><th>商品名稱</th><th>條碼 / SKU</th><th>庫存</th><th>單價</th><th>數量</th><th></th></tr></thead><tbody>${adminNewOrderItems.map((item,index)=>{
-    const p=products.find(v=>String(v.id)===String(item.productId))||{},price=channel&&currency?calcProductPrice(p,channel,currency).displayAmt:0;
+  body.innerHTML=`<div style="overflow-x:auto;"><table class="order-edit-table"><thead><tr><th style="width:66px;">縮圖</th><th>商品名稱</th><th>條碼 / SKU</th><th>庫存</th><th>商品定價（原價）</th><th>通路價（抽成後）</th><th>數量</th><th></th></tr></thead><tbody>${adminNewOrderItems.map((item,index)=>{
+    const p=products.find(v=>String(v.id)===String(item.productId))||{},pricing=channel&&currency?calcProductPrice(p,channel,currency):null;
+    const listPrice=pricing&&currency?(pricing.isForeignOverride?Number(pricing.foreignOverrideAmt||0):Number(pricing.baseTwd||0)*Number(currency.rate||0)):0;
+    const channelPrice=Number(pricing?.displayAmt||0);
     const image=p.img?`<img class="admin-order-product-img" src="${x(p.img)}" crossorigin="anonymous" referrerpolicy="no-referrer" alt="">`:'<div class="admin-order-product-img-ph">📦</div>';
     const max=p.stock==null?'':`max="${Math.max(0,Number(p.stock||0))}"`;
-    return `<tr><td>${image}</td><td><div class="admin-order-product-name">${x(p.name||p.nameEn||'—')}</div>${p.nameEn&&p.nameEn!==p.name?`<div class="admin-order-product-sub">${x(p.nameEn)}</div>`:''}</td><td class="bc">${x(p.barcode||'—')}</td><td>${p.stock==null?'未限制':Number(p.stock).toLocaleString()}</td><td><strong>${x(currency?.code||'')} ${Number(price||0).toLocaleString(undefined,{maximumFractionDigits:2})}</strong></td><td><input class="qty-input" style="width:78px;" type="number" min="1" step="1" ${max} value="${Number(item.qty||1)}" onchange="adminNewOrderQtyChanged(${index},this)"></td><td><button class="btn btn-sm btn-danger" type="button" onclick="removeProductFromAdminOrder(${index})">移除</button></td></tr>`;
+    return `<tr><td>${image}</td><td><div class="admin-order-product-name">${x(p.name||p.nameEn||'—')}</div>${p.nameEn&&p.nameEn!==p.name?`<div class="admin-order-product-sub">${x(p.nameEn)}</div>`:''}</td><td class="bc">${x(p.barcode||'—')}</td><td>${stockBadgeAdmin(p)}</td><td><strong>${x(currency?.code||'')} ${listPrice.toLocaleString(undefined,{maximumFractionDigits:2})}</strong></td><td><strong style="color:var(--accent-d);">${x(currency?.code||'')} ${channelPrice.toLocaleString(undefined,{maximumFractionDigits:2})}</strong></td><td><input class="qty-input" style="width:78px;" type="number" min="1" step="1" ${max} value="${Number(item.qty||1)}" onchange="adminNewOrderQtyChanged(${index},this)"></td><td><button class="btn btn-sm btn-danger" type="button" onclick="removeProductFromAdminOrder(${index})">移除</button></td></tr>`;
   }).join('')}</tbody></table></div>`;
   renderAdminOrderCreateSummary();
 }
 function renderAdminOrderCreateSummary(){
   const {channel,currency}=adminOrderCreateContext();
   let qty=0,total=0,totalTwd=0;
-  adminNewOrderItems.forEach(item=>{const p=products.find(v=>String(v.id)===String(item.productId));if(!p||!channel||!currency)return;const n=Number(item.qty||0),price=calcProductPrice(p,channel,currency);qty+=n;total+=Number(price.displayAmt||0)*n;totalTwd+=Number(calcFinal(getBaseTwd(p,channel),channel)||0)*n;});
+  adminNewOrderItems.forEach(item=>{const p=products.find(v=>String(v.id)===String(item.productId));if(!p||!channel||!currency)return;const n=Number(item.qty||0),price=calcProductPrice(p,channel,currency);qty+=n;total+=Number(price.displayAmt||0)*n;totalTwd+=Number(calcFinal(getBaseTwd(p,channel),channel,p)||0)*n;});
   document.getElementById('admin-order-create-summary').innerHTML=`<span>商品種類：<strong>${adminNewOrderItems.length}</strong></span><span>總件數：<strong>${qty}</strong></span><span>訂單金額：<strong>${x(currency?.code||'—')} ${total.toLocaleString(undefined,{maximumFractionDigits:2})}</strong>${currency?.code&&currency.code!=='TWD'?` <small>（NT$ ${Math.round(totalTwd).toLocaleString()}）</small>`:''}</span>`;
 }
 async function saveAdminCreatedOrder(btn){
@@ -3057,12 +3524,13 @@ async function saveAdminCreatedOrder(btn){
     if(!p||!Number.isInteger(qty)||qty<1){alert('商品數量必須是正整數');return;}
     if(p.stock!=null&&qty>Number(p.stock)){alert(`${p.name||p.nameEn} 的數量超過目前庫存`);return;}
     const price=calcProductPrice(p,channel,currency);
-    items.push({productId:String(p.id),qty,unitAmount:Number(price.displayAmt.toFixed(4)),unitTwd:Number(calcFinal(getBaseTwd(p,channel),channel).toFixed(4))});
+    items.push({productId:String(p.id),qty,unitAmount:Number(price.displayAmt.toFixed(4)),unitTwd:Number(calcFinal(getBaseTwd(p,channel),channel,p).toFixed(4))});
   }
   if(!confirm(`確認為「${channel.name||channel.code}」建立待出貨訂單，並立即扣除庫存？`))return;
   const oldText=btn.textContent;btn.disabled=true;btn.textContent='建立中…';
   try{
-    const {data,error}=await sbClient.functions.invoke('admin-orders',{body:{action:'create',accessToken:supplierAccessToken,channelCode:channel.code,currencyCode:currency.code,language:channel.lang||'en',items}});
+    const orderLanguage=['zh','en','ja','ko'].includes(channel.lang)?channel.lang:'zh';
+    const {data,error}=await sbClient.functions.invoke('admin-orders',{body:{action:'create',accessToken:supplierAccessToken,channelCode:channel.code,currencyCode:currency.code,language:orderLanguage,items}});
     if(error||data?.error){
       const code=String(data?.error||error?.message||'');
       if(code.includes('PENDING_ORDER_EXISTS'))throw new Error('此通路目前已有待出貨訂單，完成出貨或取消後才能再建立');
@@ -3076,10 +3544,10 @@ async function saveAdminCreatedOrder(btn){
   finally{btn.disabled=false;btn.textContent=oldText;}
 }
 const ORDER_DOC_TEXT={
-  en:{title:'Purchase Order',orderNo:'Order No.',channel:'Channel',date:'Order Date',status:'Status',currency:'Currency',product:'Product',barcode:'Barcode / SKU',unit:'Unit Price',qty:'Qty',subtotal:'Subtotal',total:'Order Total',pending:'Pending shipment',shipped:'Shipped',cancelled:'Cancelled'},
-  zh:{title:'採購訂單',orderNo:'訂單編號',channel:'通路商',date:'下單時間',status:'狀態',currency:'貨幣',product:'商品名稱',barcode:'條碼 / SKU',unit:'單價',qty:'數量',subtotal:'小計',total:'訂單總額',pending:'待出貨',shipped:'已出貨',cancelled:'已取消'},
-  ja:{title:'発注書',orderNo:'注文番号',channel:'販売チャネル',date:'注文日時',status:'ステータス',currency:'通貨',product:'商品名',barcode:'バーコード / SKU',unit:'単価',qty:'数量',subtotal:'小計',total:'注文合計',pending:'出荷待ち',shipped:'出荷済み',cancelled:'キャンセル済み'},
-  ko:{title:'구매 주문서',orderNo:'주문 번호',channel:'판매 채널',date:'주문 일시',status:'상태',currency:'통화',product:'상품명',barcode:'바코드 / SKU',unit:'단가',qty:'수량',subtotal:'소계',total:'주문 합계',pending:'배송 대기',shipped:'배송 완료',cancelled:'취소됨'}
+  en:{title:'Purchase Order',orderNo:'Order No.',channel:'Channel',date:'Order Date',status:'Status',currency:'Currency',product:'Product',barcode:'Barcode / SKU',listPrice:'List Price',channelPrice:'Channel Price',qty:'Qty',subtotal:'Subtotal',total:'Order Total',feeMethod:'Commission Method',feeRate:'Commission Rate',noFee:'No commission',percentageFee:'Percentage commission',fixedFee:'Fixed fee',pending:'Pending shipment',shipped:'Shipped',cancelled:'Cancelled'},
+  zh:{title:'採購訂單',orderNo:'訂單編號',channel:'通路商',date:'下單時間',status:'狀態',currency:'貨幣',product:'商品名稱',barcode:'條碼 / SKU',listPrice:'商品定價',channelPrice:'抽成後價格',qty:'數量',subtotal:'小計',total:'訂單總額',feeMethod:'抽成方式',feeRate:'抽成費率',noFee:'無抽成',percentageFee:'百分比抽成',fixedFee:'固定費用',pending:'待出貨',shipped:'已出貨',cancelled:'已取消'},
+  ja:{title:'発注書',orderNo:'注文番号',channel:'販売チャネル',date:'注文日時',status:'ステータス',currency:'通貨',product:'商品名',barcode:'バーコード / SKU',listPrice:'定価',channelPrice:'手数料控除後価格',qty:'数量',subtotal:'小計',total:'注文合計',feeMethod:'手数料方式',feeRate:'手数料率',noFee:'手数料なし',percentageFee:'料率手数料',fixedFee:'固定手数料',pending:'出荷待ち',shipped:'出荷済み',cancelled:'キャンセル済み'},
+  ko:{title:'구매 주문서',orderNo:'주문 번호',channel:'판매 채널',date:'주문 일시',status:'상태',currency:'통화',product:'상품명',barcode:'바코드 / SKU',listPrice:'정가',channelPrice:'수수료 적용가',qty:'수량',subtotal:'소계',total:'주문 합계',feeMethod:'수수료 방식',feeRate:'수수료율',noFee:'수수료 없음',percentageFee:'비율 수수료',fixedFee:'고정 수수료',pending:'배송 대기',shipped:'배송 완료',cancelled:'취소됨'}
 };
 function getOrderDocumentLanguage(o){
   const ch=(settings.channels||[]).find(c=>String(c.code||'').toUpperCase()===String(o.channel_code||'').toUpperCase());
@@ -3088,26 +3556,44 @@ function getOrderDocumentLanguage(o){
 function orderDocLabel(lang,key){
   const native=(ORDER_DOC_TEXT[lang]||ORDER_DOC_TEXT.en)[key]||ORDER_DOC_TEXT.en[key]||key;
   const english=ORDER_DOC_TEXT.en[key]||key;
+  if(lang==='zh')return x(native);
   return lang==='en'?x(english):`${x(native)}<br><span style="font-size:8px;font-weight:400;color:#8d877e;text-transform:none;letter-spacing:0;">${x(english)}</span>`;
 }
 function orderMetaLabel(lang,key){
   const native=(ORDER_DOC_TEXT[lang]||ORDER_DOC_TEXT.en)[key]||ORDER_DOC_TEXT.en[key]||key,english=ORDER_DOC_TEXT.en[key]||key;
+  if(lang==='zh')return x(native);
   return lang==='en'?x(english):`${x(native)}<span class="pdf-meta-label-en">/ ${x(english)}</span>`;
 }
 function buildAdminOrderPdfHtml(o){
   const lang=getOrderDocumentLanguage(o),T=ORDER_DOC_TEXT[lang]||ORDER_DOC_TEXT.en,code=o.currency_code||'TWD';
+  const channel=(settings.channels||[]).find(c=>String(c.code||'').toUpperCase()===String(o.channel_code||'').toUpperCase())||null;
+  const currency=(settings.currencies||[]).find(c=>String(c.code||'').toUpperCase()===String(code).toUpperCase())||{code,rate:code==='TWD'?1:0};
   const sym={TWD:'NT$',JPY:'¥',KRW:'₩',USD:'$',EUR:'€',GBP:'£'}[code]||(code+' '),productMap=Object.fromEntries(products.map(p=>[String(p.id),p]));
   const money=v=>sym+Number(v||0).toLocaleString(undefined,{maximumFractionDigits:2});
   const rows=(o.items||[]).map(i=>{
-    const p=productMap[String(i.productId)]||{},img=i.img||p.img||'',primary=lang==='zh'?(i.name||i.nameEn):(i.nameEn||i.name),secondary=lang==='zh'?i.nameEn:i.name;
+    const p=productMap[String(i.productId)]||{},img=i.img||p.img||'',primary=lang==='zh'?(i.name||p.name||i.nameEn||p.nameEn):(i.nameEn||p.nameEn||i.name||p.name),secondary=lang==='zh'?'':(i.name||p.name);
+    const pricing=p.id&&channel&&currency?calcProductPrice(p,channel,currency):null;
+    const defaultPct=(channel?.fees||[]).filter(f=>f.type==='pct').reduce((sum,f)=>sum+(parseFloat(f.value)||0),0);
+    const pctTotal=Number.isFinite(Number(i.commissionRate))?Number(i.commissionRate):defaultPct;
+    const fixedTwd=(channel?.fees||[]).filter(f=>f.type==='fixed').reduce((sum,f)=>sum+(parseFloat(f.value)||0),0);
+    const rate=Number(currency.rate||0),denominator=1-pctTotal/100;
+    const fallbackList=denominator>0?(Number(i.unitAmount||0)-fixedTwd*rate)/denominator:Number(i.unitAmount||0);
+    const listAmount=pricing?(pricing.isForeignOverride?Number(pricing.foreignOverrideAmt||0):Number(pricing.baseTwd||0)*rate):Math.max(0,fallbackList);
+    const channelAmount=Number(i.unitAmount||pricing?.displayAmt||0);
     const imgCell=img?`<td style="padding:5px;"><img src="${x(img)}" crossorigin="anonymous" referrerpolicy="no-referrer" style="width:54px;height:54px;object-fit:cover;border-radius:4px;display:block;"></td>`:`<td style="padding:5px;"><div style="width:54px;height:54px;background:#f0efe9;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:18px;">📦</div></td>`;
-    return `<tr>${imgCell}<td><strong>${x(primary||'—')}</strong>${secondary&&secondary!==primary?`<br><span style="font-size:9px;color:#8d877e;">${x(secondary)}</span>`:''}</td><td>${x(i.barcode||'—')}</td><td>${money(i.unitAmount)}</td><td style="text-align:center;">${Number(i.qty||0)}</td><td class="price">${money(i.subtotal!=null?i.subtotal:Number(i.unitAmount||0)*Number(i.qty||0))}${code!=='TWD'?`<br><span class="twd">NT$ ${Math.round(Number(i.subtotalTwd||0)).toLocaleString()}</span>`:''}</td></tr>`;
+    return `<tr>${imgCell}<td><strong style="font-size:11px;">${x(primary||'—')}</strong>${secondary&&secondary!==primary?`<br><span style="font-size:9px;color:#8d877e;">${x(secondary)}</span>`:''}</td><td>${x(i.barcode||p.barcode||'—')}</td><td>${money(listAmount)}</td><td class="price">${money(channelAmount)}</td><td style="text-align:center;">${Number(i.qty||0)}</td><td class="price">${money(i.subtotal!=null?i.subtotal:channelAmount*Number(i.qty||0))}${code!=='TWD'?`<br><span class="twd">NT$ ${Math.round(Number(i.subtotalTwd||0)).toLocaleString()}</span>`:''}</td></tr>`;
   }).join('');
-  const statusNative=T[o.status]||T.cancelled,status=lang==='en'?x(statusNative):`${x(statusNative)} <span style="font-size:9px;color:#8d877e;">${x(ORDER_DOC_TEXT.en[o.status]||'')}</span>`;
+  const statusNative=T[o.status]||T.cancelled,status=(lang==='en'||lang==='zh')?x(statusNative):`${x(statusNative)} <span style="font-size:9px;color:#8d877e;">${x(ORDER_DOC_TEXT.en[o.status]||'')}</span>`;
   const total=money(o.total_amount),totalTwd=`NT$ ${Math.round(Number(o.total_twd||0)).toLocaleString()}`,locale={zh:'zh-TW',ja:'ja-JP',ko:'ko-KR',en:'en-US'}[lang]||'en-US';
-  const titleNative=T.title||ORDER_DOC_TEXT.en.title,title=lang==='en'?x(titleNative):`${x(titleNative)}<span class="pdf-title-en">${x(ORDER_DOC_TEXT.en.title)}</span>`;
+  const titleNative=T.title||ORDER_DOC_TEXT.en.title,title=(lang==='en'||lang==='zh')?x(titleNative):`${x(titleNative)}<span class="pdf-title-en">${x(ORDER_DOC_TEXT.en.title)}</span>`;
   const channelValue=`${x(o.channel_name)}${o.buyer_email?` &lt;${x(o.buyer_email)}&gt;`:''}`;
-  return `<div class="pdf-doc"><h2>${settings.brand?x(settings.brand)+' — ':''}${title}</h2><div class="pdf-meta"><div class="pdf-meta-grid"><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'orderNo')}</div><div class="pdf-meta-value">${x(o.order_no)}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'channel')}</div><div class="pdf-meta-value">${channelValue}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'date')}</div><div class="pdf-meta-value">${new Date(o.created_at).toLocaleString(locale)}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'status')} &nbsp;·&nbsp; ${orderMetaLabel(lang,'currency')}</div><div class="pdf-meta-value pdf-meta-status"><span>${status}</span><span>${x(code)}</span></div></div></div></div><table><thead><tr><th style="width:64px;"></th><th>${orderDocLabel(lang,'product')}</th><th>${orderDocLabel(lang,'barcode')}</th><th>${orderDocLabel(lang,'unit')}</th><th style="text-align:center;">${orderDocLabel(lang,'qty')}</th><th>${orderDocLabel(lang,'subtotal')}</th></tr></thead><tbody>${rows}<tr class="grand"><td colspan="5" style="text-align:right;">${orderDocLabel(lang,'total')}</td><td>${total}${code!=='TWD'?`<br><span class="twd">${totalTwd}</span>`:''}</td></tr></tbody></table><div class="footer">${x(settings.brand||'SEVERUS LIAN')} · ${x(o.order_no)}</div></div>`;
+  const fees=channel?.fees||[],feeTypes=[];
+  if(fees.some(f=>f.type==='pct'))feeTypes.push(T.percentageFee);
+  if(fees.some(f=>f.type==='fixed'))feeTypes.push(T.fixedFee);
+  const feeMethod=feeTypes.join(' + ')||T.noFee;
+  const feeRate=fees.map(f=>`${x(f.label||((f.type==='pct'?T.percentageFee:T.fixedFee)))}：${f.type==='pct'?(parseFloat(f.value)||0)+'%':'NT$ '+(parseFloat(f.value)||0).toLocaleString()}`).join(' ／ ')||T.noFee;
+  const feeSummary=`<div class="pdf-fee-summary"><div class="pdf-fee-item"><div class="pdf-fee-label">${orderMetaLabel(lang,'feeMethod')}</div><div class="pdf-fee-value">${x(feeMethod)}</div></div><div class="pdf-fee-item"><div class="pdf-fee-label">${orderMetaLabel(lang,'feeRate')}</div><div class="pdf-fee-value">${feeRate}</div></div></div>`;
+  return `<div class="pdf-doc"><h2>${settings.brand?x(settings.brand)+' — ':''}${title}</h2><div class="pdf-meta"><div class="pdf-meta-grid"><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'orderNo')}</div><div class="pdf-meta-value">${x(o.order_no)}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'channel')}</div><div class="pdf-meta-value">${channelValue}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'date')}</div><div class="pdf-meta-value">${new Date(o.created_at).toLocaleString(locale)}</div></div><div class="pdf-meta-item"><div class="pdf-meta-label">${orderMetaLabel(lang,'status')} &nbsp;·&nbsp; ${orderMetaLabel(lang,'currency')}</div><div class="pdf-meta-value pdf-meta-status"><span>${status}</span><span>${x(code)}</span></div></div></div></div>${feeSummary}<table><thead><tr><th style="width:64px;"></th><th>${orderDocLabel(lang,'product')}</th><th>${orderDocLabel(lang,'barcode')}</th><th>${orderDocLabel(lang,'listPrice')}</th><th>${orderDocLabel(lang,'channelPrice')}</th><th style="text-align:center;">${orderDocLabel(lang,'qty')}</th><th>${orderDocLabel(lang,'subtotal')}</th></tr></thead><tbody>${rows}<tr class="grand"><td colspan="6" style="text-align:right;">${orderDocLabel(lang,'total')}</td><td>${total}${code!=='TWD'?`<br><span class="twd">${totalTwd}</span>`:''}</td></tr></tbody></table><div class="footer">${x(settings.brand||'SEVERUS LIAN')} · ${x(o.order_no)}</div></div>`;
 }
 function viewAdminOrderPdf(id){
   const o=orders.find(v=>v.id===id);if(!o){alert('找不到此訂單');return;}
@@ -3157,7 +3643,7 @@ function addProductToOrderEdit(){
   const ch=(settings.channels||[]).find(c=>String(c.code||'').toUpperCase()===String(o.channel_code||'').toUpperCase())||null;
   const curr=(settings.currencies||[]).find(c=>String(c.code||'').toUpperCase()===String(o.currency_code||'').toUpperCase())||{code:o.currency_code||'TWD',rate:o.currency_code==='TWD'?1:0};
   if(!curr.rate&&curr.code!=='TWD'){alert('找不到此訂單幣別的匯率設定，請先至設定頁確認');return;}
-  const calculated=calcProductPrice(p,ch,curr),unitAmount=Number(calculated.displayAmt.toFixed(4)),unitTwd=Number(calcFinal(getBaseTwd(p,ch),ch).toFixed(4));
+  const calculated=calcProductPrice(p,ch,curr),unitAmount=Number(calculated.displayAmt.toFixed(4)),unitTwd=Number(calcFinal(getBaseTwd(p,ch),ch,p).toFixed(4));
   editingOrderItems.push({productId:String(p.id),name:p.name||'',nameEn:p.nameEn||'',barcode:p.barcode||'',img:p.img||'',qty:1,_originalQty:0,unitAmount,unitTwd,subtotal:unitAmount,subtotalTwd:unitTwd});
   renderOrderEditItems();
 }
@@ -3296,8 +3782,6 @@ function x(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').re
     renderProducts();
   }
   document.getElementById('gate').style.display = 'flex';
-  setupAutoPing();
-  setupAutoBackup();
 })();
 </script>
 <script>
@@ -3310,6 +3794,7 @@ function downloadBatchTemplate(){
     'English Name',
     '條碼/SKU',
     '台幣定價*',
+    '商品成本',
     '尺寸',
     '材質',
     '顏色/款式',
@@ -3330,6 +3815,7 @@ function downloadBatchTemplate(){
     'Cotton Linen Tote Bag',
     'SL-BAG-001',
     480,
+    180,
     '35×12×30 cm',
     '100% 棉麻',
     '米白',
@@ -3460,6 +3946,7 @@ async function runBatchUpload(){
       nameEn:   ['English Name','英文名稱','name_en'],
       barcode:  ['條碼/SKU','條碼','SKU','barcode'],
       price:    ['台幣定價*','台幣定價','price','Price'],
+      cost:     ['商品成本','成本','cost','Cost'],
       size:     ['尺寸','Size','size'],
       material: ['材質','Material','material'],
       color:    ['顏色/款式','顏色','Color','color'],
@@ -3498,6 +3985,7 @@ async function runBatchUpload(){
 
       const catsRaw = getVal(row, colMap.cats);
       const cats = catsRaw ? catsRaw.split(/[,，、]/).map(s=>s.trim()).filter(Boolean) : [];
+      cats.forEach(cat=>{if(!categories.includes(cat))categories.push(cat);ensureCategoryId(cat);});
 
       const foreignPrices = {};
       Object.entries(currCols).forEach(([code, keys])=>{
@@ -3518,6 +4006,7 @@ async function runBatchUpload(){
         nameEn:   getVal(row, colMap.nameEn),
         barcode:  getVal(row, colMap.barcode),
         price:    getVal(row, colMap.price)||0,
+        cost:     getVal(row, colMap.cost)||0,
         size:     getVal(row, colMap.size),
         material: getVal(row, colMap.material),
         color:    getVal(row, colMap.color),
@@ -3525,6 +4014,7 @@ async function runBatchUpload(){
         note:     getVal(row, colMap.note),
         img:      imgUrl,
         cats,
+        categoryIds:cats.map(ensureCategoryId),
         stock:    getVal(row, colMap.stock)?parseInt(getVal(row, colMap.stock)):null,
         stockLow: false,
         foreignPrices,
@@ -3554,6 +4044,7 @@ async function runBatchUpload(){
       }
     });
 
+    products=sortProductsByNameFamily(products);
     await persist();
     renderProducts();
 
@@ -3577,6 +4068,77 @@ async function runBatchUpload(){
     resultEl.innerHTML='❌ 上傳失敗：'+e.message;
     console.error(e);
   }
+}
+
+// ── POS CATALOG & DEVICE PAIRING ──
+function buildPosCatalog(){
+  categories.forEach(ensureCategoryId);
+  const knownIds=new Set(categories.map(ensureCategoryId));
+  const catalogProducts=products.map(product=>{
+    const ids=(product.categoryIds?.length?product.categoryIds:syncProductCategoryIds(product)).map(String);
+    const categoryId=ids.find(id=>knownIds.has(id));
+    if(!categoryId)throw new Error(`商品「${product.name||product.id}」沒有有效的永久分類 ID`);
+    const barcode=String(product.barcode||'');
+    return {
+      id:String(product.id),sku:barcode,barcode,name:String(product.name||''),categoryId,
+      price:Number(product.price||0),cost:Number(product.cost||0),stock:Number(product.stock||0),
+      photo:product.img||'',color:'#d9c0a7'
+    };
+  });
+  return {
+    schema:'severus-pos-catalog',version:1,generatedAt:new Date().toISOString(),
+    categories:categories.map((name,index)=>({id:ensureCategoryId(name),name,order:index+1,color:'#d9c0a7'})),
+    products:catalogProducts,promotions:[],gifts:[],payments:[]
+  };
+}
+function downloadPosCatalog(){
+  if(!supplierAccessToken){alert('請先登入管理員後台');return;}
+  try{
+    const catalog=buildPosCatalog();
+    const blob=new Blob([JSON.stringify(catalog,null,2)],{type:'application/json'}),link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);link.download=`severus-pos-catalog-${new Date().toLocaleDateString('en-CA')}.json`;
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    showToast('✅ POS 商品目錄已下載；已包含後台定價、成本與庫存');
+  }catch(error){alert(`POS 商品目錄無法匯出：${error.message||error}`);}
+}
+function closePosDeviceModal(){document.getElementById('pos-device-modal')?.classList.add('hidden');}
+async function openPosDeviceModal(){
+  if(!supplierAccessToken){alert('請先登入管理員後台');return;}
+  document.getElementById('pos-device-modal').classList.remove('hidden');
+  document.getElementById('pos-pairing-result').style.display='none';
+  await loadPosDevices();
+}
+async function callPosDevice(action,extra={}){
+  const {data,error}=await sbClient.functions.invoke('pos-device',{body:{action,accessToken:supplierAccessToken,...extra}});
+  if(error||data?.error)throw new Error(data?.error||'POS 裝置操作失敗');
+  return data;
+}
+async function createPosPairingCode(button){
+  const original=button.textContent;button.disabled=true;button.textContent='產生中…';
+  try{
+    const data=await callPosDevice('create-pairing'),box=document.getElementById('pos-pairing-result');
+    box.style.display='block';
+    box.innerHTML=`<strong style="font-family:var(--mono);font-size:20px;letter-spacing:2px;">${x(data.pairingCode)}</strong><div style="font-size:11px;color:var(--muted);margin-top:3px;">僅顯示這一次，約 10 分鐘內有效</div>`;
+  }catch(error){alert(error.message);}finally{button.disabled=false;button.textContent=original;}
+}
+async function loadPosDevices(){
+  const box=document.getElementById('pos-device-list');box.innerHTML='<div class="empty-state"><p>載入中…</p></div>';
+  try{
+    const data=await callPosDevice('list'),devices=data.devices||[];
+    if(!devices.length){box.innerHTML='<div class="empty-state"><p>尚未配對任何 POS 裝置</p></div>';return;}
+    box.innerHTML=devices.map(device=>{
+      const revoked=!!device.revoked_at,expired=new Date(device.expires_at).getTime()<=Date.now(),active=!revoked&&!expired;
+      return `<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px;border-bottom:1px solid var(--border);">
+        <div><strong>${x(device.name||'SEVERUS LIAN iPad POS')}</strong><div style="font-size:11px;color:var(--muted);">權限：catalog:read・${active?'有效至 '+new Date(device.expires_at).toLocaleDateString():(revoked?'已撤銷':'已過期')}</div></div>
+        ${active?`<button class="btn btn-sm btn-danger" onclick="revokePosDevice('${x(device.id)}')">撤銷</button>`:'<span style="font-size:12px;color:var(--hint);">停用</span>'}
+      </div>`;
+    }).join('');
+  }catch(error){box.innerHTML=`<div class="empty-state"><p>${x(error.message)}</p></div>`;}
+}
+async function revokePosDevice(deviceId){
+  if(!confirm('確定撤銷這台 POS 的商品目錄讀取權限？'))return;
+  try{await callPosDevice('revoke',{deviceId});await loadPosDevices();showToast('✅ POS 裝置已撤銷');}
+  catch(error){alert(error.message);}
 }
 </script>
 <script>
