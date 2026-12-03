@@ -48,6 +48,30 @@ Deno.serve(async (req) => {
       return J({ orders: data });
     }
 
+    if (body.action === "change-requests-list") {
+      const { data: requests, error } = await sb.from("sl_order_change_requests")
+        .select("id,order_id,channel_code,message,status,admin_note,created_at,handled_at")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      const ids = (requests || []).map((request: any) => request.order_id);
+      const { data: orderRows, error: orderError } = ids.length
+        ? await sb.from("sl_orders").select("id,order_no,channel_name,status").in("id", ids)
+        : { data: [], error: null };
+      if (orderError) throw orderError;
+      const orderMap = Object.fromEntries((orderRows || []).map((order: any) => [order.id, order]));
+      return J({ requests: (requests || []).map((request: any) => ({ ...request, order: orderMap[request.order_id] || null })) });
+    }
+
+    if (body.action === "change-request-status") {
+      const status = String(body.status || "").trim().toLowerCase();
+      if (!['handled', 'rejected'].includes(status) || !String(body.requestId || '').trim()) return J({ error: "INVALID_REQUEST" }, 400);
+      const { data, error } = await sb.from("sl_order_change_requests")
+        .update({ status, admin_note: String(body.adminNote || '').trim().slice(0, 2000) || null, handled_at: new Date().toISOString() })
+        .eq("id", String(body.requestId).trim()).select("id,status,admin_note,handled_at").single();
+      if (error) throw error;
+      return J({ ok: true, request: data });
+    }
+
     if (body.action === "create") {
       const code = String(body.channelCode || "").trim().toUpperCase();
       const currencyCode = String(body.currencyCode || "").trim().toUpperCase();
