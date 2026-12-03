@@ -293,6 +293,94 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14
 .pdf-doc .twd{font-size:10px;color:#1a7a4a;font-weight:600;}
 .pdf-doc .grand td{font-weight:700;font-size:13px;border-top:2px solid #1a1917;background:#f0efe9;}
 .pdf-doc .footer{margin-top:16px;font-size:10px;color:#a09d96;text-align:right;}
+
+/* Responsive layout: phone, tablet and narrow browser windows */
+html,body{width:100%;max-width:100%;overflow-x:hidden;}
+img,canvas,video{max-width:100%;}
+.main-area,.content,.page,.buyer-content{min-width:0;}
+.topbar{flex-wrap:wrap;gap:10px;}
+.topbar-actions{flex-wrap:wrap;justify-content:flex-end;}
+.content{overflow-x:hidden;}
+.channel-card,.export-config{overflow-x:auto;}
+.fee-table{min-width:540px;}
+.cat-table{min-width:720px;}
+.cat-table-wrap{width:100%;overflow-x:auto;}
+.order-summary-bar{flex-wrap:wrap;}
+
+@media (max-width: 900px){
+  #app-supplier{flex-direction:column;height:100vh;}
+  .sidebar{width:100%;min-width:0;height:auto;max-height:76px;flex:0 0 auto;flex-direction:row;align-items:stretch;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--border);}
+  .sb-logo{flex:0 0 auto;padding:10px 13px;border-bottom:0;border-right:1px solid var(--border);}
+  .sb-logo p,.sb-role,.nav-lbl,.sidebar>div:last-child,.sidebar>div[style*="flex:1"]{display:none;}
+  .nav-section{display:flex;align-items:stretch;gap:2px;padding:0 4px;margin:0!important;flex:0 0 auto;}
+  .nav-item{white-space:nowrap;margin:0;padding:10px 11px;align-self:center;}
+  .main-area{height:calc(100vh - 76px);overflow-y:auto;}
+  .buyer-content{max-width:none;}
+  .product-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));}
+  .content{padding:16px;}
+  .buyer-content{padding:18px 16px;}
+  .buyer-topbar{padding:10px 16px;flex-wrap:wrap;gap:8px;}
+  .buyer-topbar-left{min-width:0;flex-wrap:wrap;}
+}
+
+@media (max-width: 680px){
+  body{font-size:13px;}
+  #gate{padding:14px;align-items:flex-start;padding-top:9vh;}
+  .gate-card{padding:25px 18px;}
+  .topbar{padding:10px 14px;align-items:flex-start;}
+  .topbar-title{padding-top:5px;}
+  .topbar-actions{width:100%;justify-content:flex-start;gap:6px;}
+  .topbar-actions .btn{flex:1 1 auto;min-width:0;padding:7px 8px;font-size:12px;}
+  .content{padding:13px;}
+  .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+  .card-img{height:120px;}
+  .card-body{padding:9px;}
+  .card-actions{flex-wrap:wrap;}
+  .card-actions .btn{flex:1 1 auto;}
+  .toolbar{gap:7px;}
+  .search-box{min-width:0;}
+  .stats-bar{gap:7px;}
+  .stat-pill{padding:7px 10px;}
+  .modal-overlay{padding:8px;align-items:flex-start;}
+  .modal{max-height:calc(100vh - 16px);}
+  .modal-header{padding:13px 14px;}
+  .modal-body{padding:14px;}
+  .modal-footer{padding:11px 14px;flex-wrap:wrap;}
+  .modal-footer .btn{flex:1 1 120px;}
+  .order-edit-summary{justify-content:space-between;gap:10px;flex-wrap:wrap;}
+  .admin-order-create-config{grid-template-columns:1fr;}
+  .admin-order-products{min-width:0;}
+  .admin-order-product{grid-template-columns:44px minmax(0,1fr) auto;gap:7px;}
+  .admin-order-product-img,.admin-order-product-img-ph{width:44px;height:44px;}
+  .rate-row{grid-template-columns:1fr 1fr;}
+  .export-config{padding:12px;}
+  .export-row{gap:8px;}
+  .export-field{flex:1 1 140px;min-width:0;}
+  #catalog-preview{padding:12px;}
+  .buyer-content{padding:14px 10px;}
+  .buyer-topbar{padding:9px 10px;}
+  .buyer-brand{font-size:13px;}
+  .buyer-topbar .btn{padding:6px 8px;font-size:12px;}
+  .order-summary-bar{padding:10px;gap:9px;}
+  .sum-nums{gap:11px;flex-wrap:wrap;}
+  .order-summary-bar>.btn{width:100%;}
+  .order-table{font-size:12px;}
+  .order-table th,.order-table td{padding:8px 7px;}
+  .qty-input{width:58px;}
+  #pdf-print-area{padding:16px 10px;}
+  .pdf-doc{padding:14px 10px;}
+}
+
+@media (max-width: 420px){
+  .sb-logo{padding-left:9px;padding-right:9px;}
+  .sb-logo h1{font-size:11px!important;}
+  .nav-item{padding:9px 8px;font-size:12px;}
+  .product-grid{grid-template-columns:1fr;}
+  .card-img{height:150px;}
+  .gate-tabs{margin-bottom:16px;}
+  .gate-tab{padding:8px 4px;font-size:12px;}
+  .topbar-actions .btn{flex-basis:calc(50% - 6px);}
+}
 </style>
 </head>
 <body>
