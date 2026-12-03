@@ -1284,6 +1284,7 @@ async function buyerLogin(){
   const preserveDraft=buyerReauthPending&&previousChannelCode===code;
   buyerAccessToken=data.accessToken;
   buyerSessionExpiresAt=data.expiresAt||'';
+<<<<<<< HEAD
   const ch=(Array.isArray(settings.channels)?settings.channels:[]).find(c=>String(c.code||'').trim().toUpperCase()===code)||data.channel;
   if(ch){
     buyerChannel=ch;
