@@ -698,7 +698,7 @@ img,canvas,video{max-width:100%;}
   <div class="modal" style="max-width:900px;">
     <div class="modal-header"><div class="modal-title" id="buyer-orders-title">我的訂單</div><button class="modal-close" onclick="closeBuyerOrders()">✕</button></div>
     <div class="modal-body"><div id="buyer-orders-list"><div class="empty-state"><p>載入中…</p></div></div></div>
-    <div class="modal-footer"><button class="btn" onclick="closeBuyerOrders()">關閉</button></div>
+    <div class="modal-footer"><button class="btn" id="buyer-orders-close" onclick="closeBuyerOrders()">關閉</button></div>
   </div>
 </div>
 
@@ -3528,11 +3528,19 @@ function setLang(lang){
     if(sel) sel.value=savedCurr;
   }
   renderBuyerTable();
+  if(!document.getElementById('buyer-orders-modal')?.classList.contains('hidden'))renderBuyerOrders();
 }
 
 // ── BUYER ORDER HISTORY & CHANGE NOTICES ──
+const BUYER_ORDER_UI={
+  zh:{title:'訂單紀錄',number:'訂單編號／時間',items:'商品件數',amount:'金額',status:'狀態',actions:'操作',pending:'準備中',shipped:'✓ 已出貨',cancelled:'已取消',download:'下載 PDF',notify:'通知調整數量',sent:'已通知，等待確認',locked:'無法再調整',empty:'目前尚無訂單紀錄',loading:'載入中…',failed:'訂單紀錄載入失敗，請重新登入後再試',close:'關閉'},
+  en:{title:'Order History',number:'Order No. / Date',items:'Items',amount:'Amount',status:'Status',actions:'Actions',pending:'Preparing',shipped:'✓ Shipped',cancelled:'Cancelled',download:'Download PDF',notify:'Request Quantity Change',sent:'Request sent; awaiting review',locked:'No changes available',empty:'No order history',loading:'Loading…',failed:'Unable to load order history. Please sign in again.',close:'Close'},
+  ja:{title:'注文履歴',number:'注文番号／日時',items:'商品数',amount:'金額',status:'ステータス',actions:'操作',pending:'準備中',shipped:'✓ 出荷済み',cancelled:'キャンセル済み',download:'PDFをダウンロード',notify:'数量変更を通知',sent:'通知済み・確認待ち',locked:'変更不可',empty:'注文履歴はありません',loading:'読み込み中…',failed:'注文履歴を読み込めません。再度ログインしてください。',close:'閉じる'},
+  ko:{title:'주문 기록',number:'주문 번호 / 시간',items:'상품 수량',amount:'금액',status:'상태',actions:'작업',pending:'준비 중',shipped:'✓ 배송 완료',cancelled:'취소됨',download:'PDF 다운로드',notify:'수량 변경 알림',sent:'알림 전송됨・확인 대기',locked:'변경할 수 없음',empty:'주문 기록이 없습니다',loading:'불러오는 중…',failed:'주문 기록을 불러오지 못했습니다. 다시 로그인해 주세요.',close:'닫기'}
+};
+function buyerOrderUi(){return BUYER_ORDER_UI[buyerLang]||BUYER_ORDER_UI.zh;}
 function buyerOrderStatusLabel(status){
-  return status==='pending'?'準備中':status==='shipped'?'✓ 已出貨':'已取消';
+  const ui=buyerOrderUi();return status==='pending'?ui.pending:status==='shipped'?ui.shipped:ui.cancelled;
 }
 function buyerOrderStatusClass(status){
   return status==='pending'?'pending':status==='shipped'?'shipped':'cancelled';
@@ -3541,7 +3549,7 @@ async function loadBuyerOrders(showError=true){
   if(!buyerAccessToken)return;
   const {data,error}=await sbClient.functions.invoke('buyer-orders',{body:{action:'list',accessToken:buyerAccessToken}});
   if(error||data?.error){
-    if(showError)document.getElementById('buyer-orders-list').innerHTML='<div class="empty-state"><p>訂單紀錄載入失敗，請重新登入後再試</p></div>';
+    if(showError)document.getElementById('buyer-orders-list').innerHTML=`<div class="empty-state"><p>${buyerOrderUi().failed}</p></div>`;
     return;
   }
   buyerOrders=data.orders||[];buyerChangeRequests=data.requests||[];
@@ -3549,17 +3557,22 @@ async function loadBuyerOrders(showError=true){
 }
 function renderBuyerOrders(){
   const el=document.getElementById('buyer-orders-list');if(!el)return;
-  if(!buyerOrders.length){el.innerHTML='<div class="empty-state"><p>目前尚無訂單紀錄</p></div>';return;}
+  const ui=buyerOrderUi();
+  const title=document.getElementById('buyer-orders-title');if(title)title.textContent=ui.title;
+  const close=document.getElementById('buyer-orders-close');if(close)close.textContent=ui.close;
+  if(!buyerOrders.length){el.innerHTML=`<div class="empty-state"><p>${ui.empty}</p></div>`;return;}
   const reqByOrder={};buyerChangeRequests.forEach(r=>{(reqByOrder[r.order_id]??=[]).push(r);});
-  el.innerHTML=`<div style="overflow-x:auto;"><table class="fee-table buyer-history-table"><thead><tr><th>訂單編號／時間</th><th>商品件數</th><th>金額</th><th>狀態</th><th style="min-width:150px;">操作</th></tr></thead><tbody>${buyerOrders.map(o=>{
+  el.innerHTML=`<div style="overflow-x:auto;"><table class="fee-table buyer-history-table"><thead><tr><th>${ui.number}</th><th>${ui.items}</th><th>${ui.amount}</th><th>${ui.status}</th><th style="min-width:190px;">${ui.actions}</th></tr></thead><tbody>${buyerOrders.map(o=>{
     const reqs=reqByOrder[o.id]||[],pendingReq=reqs.find(r=>r.status==='pending');
     const itemNames=(o.items||[]).slice(0,3).map(i=>x(i.name||i.nameEn||i.productId)).join('、');
-    return `<tr><td><strong>${x(o.order_no)}</strong><br><span style="font-size:11px;color:var(--hint);">${new Date(o.created_at).toLocaleString('zh-TW')}</span><br><span style="font-size:11px;color:var(--muted);">${itemNames||'—'}${(o.items||[]).length>3?'…':''}</span></td><td>${Number(o.total_qty||0).toLocaleString()}</td><td><strong>${x(o.currency_code)} ${Number(o.total_amount||0).toLocaleString()}</strong></td><td><span class="order-status-badge ${buyerOrderStatusClass(o.status)}">${buyerOrderStatusLabel(o.status)}</span></td><td>${o.status==='pending'?`<button class="btn btn-sm btn-primary" onclick="openBuyerChangeRequest('${x(o.id)}')">通知調整數量</button>${pendingReq?'<div style="font-size:11px;color:var(--warn);margin-top:5px;">已通知，等待確認</div>':''}`:'<span style="font-size:11px;color:var(--hint);">無法再調整</span>'}</td></tr>`;
+    const locale={zh:'zh-TW',en:'en-US',ja:'ja-JP',ko:'ko-KR'}[buyerLang]||'zh-TW';
+    return `<tr><td><strong>${x(o.order_no)}</strong><br><span style="font-size:11px;color:var(--hint);">${new Date(o.created_at).toLocaleString(locale)}</span><br><span style="font-size:11px;color:var(--muted);">${itemNames||'—'}${(o.items||[]).length>3?'…':''}</span></td><td>${Number(o.total_qty||0).toLocaleString()}</td><td><strong>${x(o.currency_code)} ${Number(o.total_amount||0).toLocaleString()}</strong></td><td><span class="order-status-badge ${buyerOrderStatusClass(o.status)}">${buyerOrderStatusLabel(o.status)}</span></td><td><button class="btn btn-sm" onclick="downloadBuyerOrderPdf('${x(o.id)}',this)">${ui.download}</button>${o.status==='pending'?` <button class="btn btn-sm btn-primary" onclick="openBuyerChangeRequest('${x(o.id)}')">${ui.notify}</button>${pendingReq?`<div style="font-size:11px;color:var(--warn);margin-top:5px;">${ui.sent}</div>`:''}`:`<div style="font-size:11px;color:var(--hint);margin-top:5px;">${ui.locked}</div>`}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function openBuyerOrders(){
   document.getElementById('buyer-orders-modal').classList.remove('hidden');
-  document.getElementById('buyer-orders-list').innerHTML='<div class="empty-state"><p>載入中…</p></div>';
+  document.getElementById('buyer-orders-title').textContent=buyerOrderUi().title;
+  document.getElementById('buyer-orders-list').innerHTML=`<div class="empty-state"><p>${buyerOrderUi().loading}</p></div>`;
   loadBuyerOrders();
 }
 function closeBuyerOrders(){document.getElementById('buyer-orders-modal').classList.add('hidden');}
@@ -3582,6 +3595,12 @@ async function submitBuyerChangeRequest(){
   closeBuyerChangeRequest();
   await loadBuyerOrders(false);
   showToast('✅ 已通知管理員調整數量');
+}
+async function downloadBuyerOrderPdf(orderId,btn){
+  const o=buyerOrders.find(v=>String(v.id)===String(orderId));
+  if(!o){alert(buyerOrderUi().failed);return;}
+  openPdfOverlay(buildAdminOrderPdfHtml(o),`${o.order_no} — ${o.channel_name}`);
+  await captureToPdf(document.getElementById('pdf-print-area'),`${o.order_no}_${String(o.channel_name||'Order').replace(/[^\w\u3400-\u9fff-]+/g,'_')}`,btn);
 }
 
 // ── ORDERS & STATS ──
