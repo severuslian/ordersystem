@@ -1181,7 +1181,8 @@ async function persistNow(){
   return ok;
 }
 
-async function loadFromSupabase(accessToken=''){
+async function loadFromSupabase(accessToken='', options={}){
+  const strict=Boolean(options&&options.strict);
   showLoading(true);
   try {
     if(!accessToken)throw new Error('LOGIN_REQUIRED');
@@ -1220,6 +1221,7 @@ async function loadFromSupabase(accessToken=''){
     }
   } catch(e){
     console.warn('Supabase load failed, using local cache:', e);
+    if(strict) throw e;
     products = JSON.parse(localStorage.getItem('cp_products')||'[]');
     settings = JSON.parse(localStorage.getItem('cp_settings')||'null') || settings;
     categories = JSON.parse(localStorage.getItem('cp_categories')||'null') || categories;
@@ -1282,7 +1284,7 @@ async function buyerLogin(){
   const preserveDraft=buyerReauthPending&&previousChannelCode===code;
   buyerAccessToken=data.accessToken;
   buyerSessionExpiresAt=data.expiresAt||'';
-  const ch=settings.channels.find(c=>(c.code||'').toUpperCase()===code)||data.channel;
+  const ch=(Array.isArray(settings.channels)?settings.channels:[]).find(c=>String(c.code||'').trim().toUpperCase()===code)||data.channel;
   if(ch){
     buyerChannel=ch;
     if(!preserveDraft)orderQtys={};
@@ -1291,7 +1293,7 @@ async function buyerLogin(){
     document.getElementById('gate').style.display='none';
     document.getElementById('app-buyer').style.display='flex';
     // Refresh product data from Supabase before showing
-    loadFromSupabase(buyerAccessToken).then(()=>{
+    loadFromSupabase(buyerAccessToken,{strict:true}).then(()=>{
       // Re-find channel after reload (settings may have updated)
       const freshCh = settings.channels.find(c=>(c.code||'').toUpperCase()===code);
       if(freshCh){
@@ -1299,8 +1301,19 @@ async function buyerLogin(){
         buyerLang=freshCh.lang || (code==='B2B' ? 'en' : 'zh');
       }
       initBuyer(false);
+    }).catch((loadError)=>{
+      console.error('Buyer catalog load failed:',loadError);
+      buyerAccessToken='';
+      buyerSessionExpiresAt='';
+      buyerChannel=null;
+      document.getElementById('app-buyer').style.display='none';
+      document.getElementById('gate').style.display='flex';
+      const reason=String(loadError?.message||'');
+      document.getElementById('buyer-err').textContent=reason.includes('LOGIN_REQUIRED')
+        ? '通路登入已失效，請重新輸入代碼。'
+        : '登入成功但商品資料載入失敗，請重新整理後再試；若仍失敗請聯絡管理者。';
     });
-  } else { document.getElementById('buyer-err').textContent='找不到此代碼，請確認後再試'; }
+  } else { document.getElementById('buyer-err').textContent='此通路代碼尚未設定，請聯絡管理者'; }
 }
 async function logout(preserveBuyerDraft=false){
   supplierAccessToken=''; buyerAccessToken='';
