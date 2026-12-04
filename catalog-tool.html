@@ -1268,7 +1268,7 @@ function syncProductCategoryIds(product){
 }
 
 // ── SUPABASE SYNC ──
-let persistQueue=Promise.resolve();
+let persistQueue=Promise.resolve(),lastPersistError='';
 function persist(){
   localStorage.setItem('cp_products', JSON.stringify(products));
   localStorage.setItem('cp_settings', JSON.stringify(settings));
@@ -1284,10 +1284,18 @@ async function persistNow(){
   localStorage.setItem('cp_categories', JSON.stringify(categories));
   localStorage.setItem('cp_category_identity',JSON.stringify(categoryIdentity));
 
-  if(!supplierAccessToken){showToast('❌ 管理者登入已失效，請重新登入',true);return false;}
+  if(!supplierAccessToken){lastPersistError='管理者登入已失效，請重新登入';showToast('❌ '+lastPersistError,true);return false;}
+  lastPersistError='';
   let ok=true;
   try {
     categories.forEach(ensureCategoryId);
+    // Legacy local records may have been created before barcode/stock became required.
+    // Normalize only missing values before sending the catalog; existing values are preserved.
+    products.forEach(product=>{
+      if(product.stock==null||!Number.isFinite(Number(product.stock)))product.stock=0;
+      if(!String(product.barcode||'').trim()&&product.cats?.[0])product.barcode=nextBarcodeForCategory(product.cats[0]);
+      syncProductCategoryIds(product);
+    });
     const categoryRows=categories.map((name,index)=>({id:ensureCategoryId(name),name,sort_order:index}));
     const productRows=products.map((p,index)=>({
       id:String(p.id),name:p.name||'',name_en:p.nameEn||null,barcode:p.barcode||'',
@@ -1311,8 +1319,9 @@ async function persistNow(){
     localStorage.setItem('cp_category_identity',JSON.stringify(categoryIdentity));
   } catch(e){
     ok=false;
+    lastPersistError=String(e?.message||'商品目錄同步失敗');
     console.error('[SB] Sync error:', e);
-    showToast(`❌ 雲端同步失敗：${e.message||'請稍後再試'}`, true);
+    showToast(`❌ 雲端同步失敗：${lastPersistError}`, true);
   }
   return ok;
 }
@@ -2084,7 +2093,7 @@ async function saveProduct(){
     if(!synced){
       products=productsBeforeSave;
       localStorage.setItem('cp_products',JSON.stringify(products));
-      throw new Error('商品未能同步到雲端；請確認條碼沒有重複後再試');
+      throw new Error(`商品未能同步到雲端：${lastPersistError||'請稍後再試'}`);
     }
     closePModal();
     renderProducts();
