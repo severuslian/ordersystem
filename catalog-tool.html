@@ -3631,9 +3631,6 @@ function renderPosActivityOrders(){
 }
 function updateOrderReminder(){
   const count=orders.filter(o=>o.status==='pending').length;
-
-function updateOrderReminder(){
-  const count=orders.filter(o=>o.status==='pending').length;
   const badge=document.getElementById('order-pending-badge');
   const alertBox=document.getElementById('new-order-alert');
   if(badge){badge.textContent=count;badge.style.display=count?'inline-flex':'none';}
