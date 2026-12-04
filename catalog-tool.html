@@ -1300,7 +1300,7 @@ async function persistNow(){
     const {data:catalogData,error:catalogError}=await sbClient.functions.invoke('admin-catalog',{body:{
       action:'sync',accessToken:supplierAccessToken,categories:categoryRows,products:productRows
     }});
-    if(catalogError||catalogData?.error)throw new Error(catalogData?.error||'商品目錄同步失敗');
+    if(catalogError||catalogData?.error)throw new Error(catalogData?.error||catalogError?.message||'商品目錄同步失敗');
 
     const {data:sr,error:se}=await sbClient.functions.invoke('admin-settings',{body:{
       accessToken:supplierAccessToken,
@@ -1942,8 +1942,9 @@ function openPModal(id){
   currentCats=[...(pdata.cats||[])];
   renderCatCheckboxes();
   // load stock
-  document.getElementById('p-stock').value = pdata.stock!=null ? pdata.stock : '';
+  document.getElementById('p-stock').value = pdata.stock!=null ? pdata.stock : (id ? '' : '0');
   document.getElementById('p-stock-override').checked = pdata.stockLow===true;
+  if(!id && currentCats[0]) generateProductBarcode(true);
 
   // render foreign currency price fields (skip TWD)
   const foreignPrices = pdata.foreignPrices||{};
@@ -2074,7 +2075,7 @@ async function saveProduct(){
       img:finalImg, foreignPrices, channelPrices,
       cats:[...currentCats],
       categoryIds:currentCats.map(ensureCategoryId),
-      stock: document.getElementById('p-stock').value!=='' ? parseInt(document.getElementById('p-stock').value) : null,
+      stock: document.getElementById('p-stock').value!=='' ? Math.max(0,parseInt(document.getElementById('p-stock').value)||0) : 0,
       stockLow: document.getElementById('p-stock-override').checked || false};
     if(editingId) products[products.findIndex(p=>p.id===editingId)]=d;
     else products.push(d);
