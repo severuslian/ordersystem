@@ -426,6 +426,7 @@ img,canvas,video{max-width:100%;}
       <div class="nav-item" id="nav-orders" onclick="showPage('orders',this)"><span>📦</span> 訂單 <span id="order-pending-badge" style="display:none;margin-left:auto;background:var(--err);color:#fff;border-radius:999px;min-width:20px;height:20px;padding:0 6px;align-items:center;justify-content:center;font-size:11px;font-weight:700;">0</span></div>
       <div class="nav-item" id="nav-sales" onclick="showPage('sales',this)"><span>📊</span> 通路銷售統計</div>
       <div class="nav-item" id="nav-pos-sales" onclick="showPage('pos-sales',this)"><span>🎪</span> POS 活動銷售</div>
+      <div class="nav-item" id="nav-annual" onclick="showPage('annual',this)"><span>🗓️</span> 年度結算</div>
       <div class="nav-item" onclick="showPage('categories',this)"><span>🏷️</span> 分類管理</div>
       <div class="nav-item" onclick="showPage('settings',this)"><span>⚙️</span> 設定</div>
     </div>
@@ -489,6 +490,16 @@ img,canvas,video{max-width:100%;}
         <div class="settings-section"><div class="settings-title">前五名銷售商品（依銷售金額）</div><div id="pos-activity-top-products"></div></div>
         <div class="settings-section"><div class="settings-title">商品下單數量統計（前十名）</div><div id="pos-activity-product-stats"></div></div>
         <div class="settings-section"><div class="settings-title">活動銷售紀錄</div><div id="pos-activity-orders-list"></div></div>
+      </div>
+    </div>
+    <!-- annual settlement page -->
+    <div id="sup-page-annual" class="page">
+      <div class="topbar"><div class="topbar-title">年度結算</div><div class="topbar-actions"><button class="btn" onclick="loadOrders()">↻ 重新整理</button></div></div>
+      <div class="content">
+        <div class="export-config"><div class="export-row"><div class="export-field"><label class="form-label">結算年度</label><select class="form-input" id="annual-year" onchange="renderAnnualReport()"></select></div><button class="btn btn-primary" onclick="downloadAnnualReportPdf(this)">⬇ 年度報表 PDF</button><button class="btn" onclick="downloadAnnualReportCsv()">⬇ 明細 CSV</button><button class="btn" onclick="downloadAnnualReportJson()">⬇ 備份 JSON</button><button class="btn btn-ok" onclick="archiveAnnualYear()">🔒 封存年度</button></div></div>
+        <div id="annual-archive-note" style="font-size:12px;color:var(--hint);margin-top:10px;"></div>
+        <div id="annual-summary" class="stats-bar" style="margin:16px 0;"></div>
+        <div class="settings-section"><div class="settings-title">年度綜合報表</div><div id="annual-report-content"></div></div>
       </div>
     </div>
     <!-- settings page -->
@@ -1465,7 +1476,8 @@ function showPage(page,el){
   if(page==='settings'){renderSettingsForms(); document.getElementById('set-brand').value=settings.brand||''; document.getElementById('set-admin-email').value=settings.adminEmail||''; document.getElementById('set-supplier-code').placeholder=settings.supplierCode?`目前：${settings.supplierCode}`:'例：SUP2025'; const th=document.getElementById('set-threshold'); if(th) th.value=settings.stockThreshold||10; updateSyncStatus();}
   if(page==='export'){populateExportSelects(); renderCatalog();}
   if(page==='categories'){renderCategoryManagePage();}
-  if(page==='orders'||page==='sales'||page==='pos-sales'){loadOrders();}
+  if(page==='orders'||page==='sales'||page==='pos-sales'||page==='annual'){loadOrders();}
+  if(page==='annual'){renderAnnualReport();}
 }
 
 // ── PRODUCTS ──
@@ -3688,6 +3700,37 @@ async function downloadPosActivityPdf(id,btn){
   openPdfOverlay(buildPosActivityPdfHtml(o),`${o.session_name||'POS 活動'} — ${o.order_no}`);
   await captureToPdf(document.getElementById('pdf-print-area'),`${o.order_no||'pos-activity'}_sales-report`,btn);
 }
+function annualYear(){return Number(document.getElementById('annual-year')?.value)||new Date().getFullYear();}
+function annualData(){
+  const year=annualYear(),inYear=o=>String(o.created_at||'').slice(0,4)===String(year);
+  const channelOrders=orders.filter(inYear),activeChannel=channelOrders.filter(o=>o.status!=='cancelled');
+  const posOrders=posActivityOrders.filter(inYear).filter(o=>o.status!=='cancelled');
+  const productMap={};
+  activeChannel.forEach(o=>(o.items||[]).forEach(i=>{const k=String(i.productId||i.barcode||i.name||'');if(!k)return;const p=products.find(v=>String(v.id)===String(i.productId))||{};const r=productMap[k]??={name:i.name||p.name||k,img:i.img||p.img||'',qty:0,amount:0};r.qty+=Number(i.qty||0);r.amount+=Number(i.subtotalTwd ?? i.subtotal ?? (((Number(i.unitTwd)||0)*(Number(i.qty)||0)) || 0)); }));
+  posOrders.forEach(o=>(o.items||[]).forEach(i=>{const k=String(i.productId||i.sku||i.name||'');if(!k)return;const p=products.find(v=>String(v.id)===String(i.productId))||{};const r=productMap[k]??={name:i.name||p.name||k,img:i.img||p.img||'',qty:0,amount:0};r.qty+=Number(i.qty||0);r.amount+=Number(i.grossAmount||0); }));
+  return {year,channelOrders,activeChannel,posOrders,products:Object.values(productMap).sort((a,b)=>b.amount-a.amount)};
+}
+function ensureAnnualYears(){
+  const years=new Set([String(new Date().getFullYear())]);
+  [...orders,...posActivityOrders].forEach(o=>{const y=String(o.created_at||'').slice(0,4);if(/^\d{4}$/.test(y))years.add(y);});
+  const select=document.getElementById('annual-year');if(!select)return;
+  const current=select.value||String(new Date().getFullYear());select.innerHTML=[...years].sort((a,b)=>Number(b)-Number(a)).map(y=>`<option value="${y}">${y}</option>`).join('');if(years.has(current))select.value=current;
+}
+function renderAnnualReport(){
+  ensureAnnualYears();const d=annualData(),active=d.activeChannel,channelAmount=active.reduce((s,o)=>s+Number(o.total_twd||o.total_amount||0),0),posAmount=d.posOrders.reduce((s,o)=>s+Number(o.total_amount||0),0),total=channelAmount+posAmount;
+  const archived=JSON.parse(localStorage.getItem('sl_archived_sales_years')||'[]').map(String),note=document.getElementById('annual-archive-note');
+  if(note)note.textContent=archived.includes(String(d.year))?'此年度已封存：資料仍保留於雲端，報表可繼續下載；新年度可直接選擇其他年份。':'封存只會標記年度，不刪除正式訂單、POS 活動或庫存資料。';
+  const summary=document.getElementById('annual-summary');if(!summary)return;
+  summary.innerHTML=`<div class="stat-pill"><div class="stat-val">${active.length}</div><div class="stat-lbl">通路有效訂單</div></div><div class="stat-pill"><div class="stat-val">${d.posOrders.length}</div><div class="stat-lbl">POS 活動</div></div><div class="stat-pill"><div class="stat-val">NT$ ${Math.round(channelAmount).toLocaleString()}</div><div class="stat-lbl">通路銷售額</div></div><div class="stat-pill"><div class="stat-val">NT$ ${Math.round(posAmount).toLocaleString()}</div><div class="stat-lbl">POS 銷售額</div></div><div class="stat-pill"><div class="stat-val">NT$ ${Math.round(total).toLocaleString()}</div><div class="stat-lbl">年度合計</div></div>`;
+  const content=document.getElementById('annual-report-content');if(!content)return;
+  const top=d.products.slice(0,10);content.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:16px;"><div style="padding:14px;background:var(--surface2);border-radius:var(--rs);"><div style="font-size:11px;color:var(--hint);">通路訂單狀態</div><strong>${d.channelOrders.filter(o=>o.status==='shipped').length}</strong> 已出貨 ／ <strong>${d.channelOrders.filter(o=>o.status==='cancelled').length}</strong> 已取消</div><div style="padding:14px;background:var(--surface2);border-radius:var(--rs);"><div style="font-size:11px;color:var(--hint);">POS 收據</div><strong>${d.posOrders.reduce((s,o)=>s+Number(o.receipt_count||0),0).toLocaleString()}</strong> 筆</div></div><div style="overflow-x:auto;"><table class="fee-table"><thead><tr><th>排名</th><th>商品</th><th>數量</th><th>年度銷售額</th></tr></thead><tbody>${top.length?top.map((r,i)=>`<tr><td>${i+1}</td><td>${r.img?`<img class="admin-order-product-img" src="${x(r.img)}" crossorigin="anonymous" referrerpolicy="no-referrer" alt="">`:'<div class="admin-order-product-img-ph">📦</div>'}<strong>${x(r.name)}</strong></td><td>${r.qty.toLocaleString()}</td><td>NT$ ${Math.round(r.amount).toLocaleString()}</td></tr>`).join(''):'<tr><td colspan="4" style="text-align:center;color:var(--hint);">此年度尚無銷售資料</td></tr>'}</tbody></table></div>`;
+}
+function annualCsvEscape(v){const s=String(v??'');return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;}
+function annualRows(){const d=annualData(),rows=[];d.activeChannel.forEach(o=>(o.items||[]).forEach(i=>rows.push([d.year,'通路',o.channel_name||o.channel_code||'',o.order_no||'',o.created_at||'',i.name||i.nameEn||'',i.barcode||'',i.qty||0,i.subtotalTwd??i.subtotal??''])));d.posOrders.forEach(o=>(o.items||[]).forEach(i=>rows.push([d.year,'POS',o.session_name||'',o.order_no||'',o.created_at||'',i.name||'',i.sku||'',i.qty||0,i.grossAmount||0])));return rows;}
+function downloadAnnualReportCsv(){const header=['年度','來源','通路／活動','訂單／活動編號','日期','商品','SKU／條碼','數量','金額'];const csv='\ufeff'+[header,...annualRows()].map(r=>r.map(annualCsvEscape).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`severus-sales-${annualYear()}.csv`;a.click();URL.revokeObjectURL(a.href);}
+function downloadAnnualReportJson(){const d=annualData(),payload={schema:'severus-annual-sales-report',version:1,year:d.year,generatedAt:new Date().toISOString(),channelOrders:d.activeChannel,posActivities:d.posOrders,products:d.products};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));a.download=`severus-sales-${d.year}.json`;a.click();URL.revokeObjectURL(a.href);}
+async function downloadAnnualReportPdf(btn){const d=annualData(),channelAmount=d.activeChannel.reduce((s,o)=>s+Number(o.total_twd||o.total_amount||0),0),posAmount=d.posOrders.reduce((s,o)=>s+Number(o.total_amount||0),0),rows=d.products.slice(0,20).map((r,i)=>`<tr><td>${i+1}</td><td>${x(r.name)}</td><td style="text-align:right;">${r.qty.toLocaleString()}</td><td style="text-align:right;">NT$ ${Math.round(r.amount).toLocaleString()}</td></tr>`).join('');openPdfOverlay(`<div style="font-family:'Noto Sans TC',sans-serif;color:#1a1917;width:100%;"><div style="text-align:center;border-bottom:2px solid #1a1917;padding-bottom:12px;margin-bottom:14px;"><div style="font-size:18px;font-weight:700;">${x(settings.brand||'SEVERUS LIAN')} — ${d.year} 年度銷售結算報表</div><div style="font-size:10px;color:#706e68;margin-top:5px;">通路銷售與 POS 活動銷售　｜　產生時間：${new Date().toLocaleString('zh-TW')}</div></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:11px;margin-bottom:14px;"><div style="background:#f0efe9;padding:10px;">通路銷售額<br><strong>NT$ ${Math.round(channelAmount).toLocaleString()}</strong></div><div style="background:#f0efe9;padding:10px;">POS 銷售額<br><strong>NT$ ${Math.round(posAmount).toLocaleString()}</strong></div><div style="background:#f0efe9;padding:10px;">年度合計<br><strong>NT$ ${Math.round(channelAmount+posAmount).toLocaleString()}</strong></div></div><table style="width:100%;border-collapse:collapse;font-size:10px;"><thead><tr style="background:#f0efe9;"><th style="padding:6px;text-align:left;">排名</th><th style="padding:6px;text-align:left;">商品</th><th style="padding:6px;text-align:right;">數量</th><th style="padding:6px;text-align:right;">銷售額</th></tr></thead><tbody>${rows||'<tr><td colspan="4" style="padding:12px;text-align:center;">此年度尚無銷售資料</td></tr>'}</tbody></table><div style="margin-top:14px;font-size:8px;color:#a09d96;text-align:right;">本報表為年度彙整，原始訂單與 POS 紀錄仍保留於雲端</div></div>`,`年度結算 ${d.year}`);await captureToPdf(document.getElementById('pdf-print-area'),`severus-sales-${d.year}`,btn);}
+function archiveAnnualYear(){const year=String(annualYear()),archived=JSON.parse(localStorage.getItem('sl_archived_sales_years')||'[]').map(String);if(!confirm(`${year} 年度將標記為已封存。原始雲端資料不會刪除，確定繼續嗎？`))return;if(!archived.includes(year))archived.push(year);localStorage.setItem('sl_archived_sales_years',JSON.stringify(archived.sort()));renderAnnualReport();showToast(`✅ ${year} 年度已封存（資料保留）`);}
 function updateOrderReminder(){
   const count=orders.filter(o=>o.status==='pending').length;
   const badge=document.getElementById('order-pending-badge');
