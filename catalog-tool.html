@@ -1567,6 +1567,7 @@ function parseImportQty(value){
 }
 function inferBranchFromFilename(filename){
   const name=String(filename||'');
+  const direct=name.match(/^(.+?店)(?:[_\s-]|$)/);if(direct)return direct[1].trim();
   const match=name.match(/(?:TSUTAYA[-_\s]*)?([^()（）]+?店)(?:[0-9]{4,}|更新|寄售|報表|\.xlsx|\.xls|$)/i);
   return match?.[1]?.trim()||'';
 }
