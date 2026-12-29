@@ -20,6 +20,27 @@ const S = () =>
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
+const E = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+async function notifySlack(order: any, note = "") {
+  const webhook = Deno.env.get("SLACK_ORDER_WEBHOOK_URL");
+  if (!webhook) return { configured: false, sent: false };
+  const payload = {
+    text: `SEVERUS LIAN 新訂單｜${order.channel_name}｜${order.order_no}`,
+    blocks: [
+      { type: "header", text: { type: "plain_text", text: "🔔 收到新訂單", emoji: true } },
+      { type: "section", fields: [
+        { type: "mrkdwn", text: `*通路商*\n${E(order.channel_name)}` },
+        { type: "mrkdwn", text: `*訂單編號*\n${E(order.order_no)}` },
+        { type: "mrkdwn", text: `*商品件數*\n${Number(order.total_qty || 0)}` },
+        { type: "mrkdwn", text: `*訂單金額*\n${E(order.currency_code)} ${Number(order.total_amount || 0).toLocaleString("en-US")}` },
+      ] },
+      ...(note ? [{ type: "section", text: { type: "mrkdwn", text: `*補貨匯入提醒*\n${E(note)}` } }] : []),
+      { type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "開啟訂單系統", emoji: true }, url: "https://severuslian.github.io/ordersystem/catalog-tool.html", style: "primary" }] },
+    ],
+  };
+  try { const response = await fetch(webhook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(5000) }); return { configured: true, sent: response.ok }; }
+  catch (error) { console.error("Slack notification error", error); return { configured: true, sent: false }; }
+}
 
 async function session(sb: any, token: unknown, role: string) {
   if (typeof token !== "string" || token.length < 40) return null;
@@ -122,7 +143,13 @@ Deno.serve(async (req) => {
         ) return J({ error: "INVALID_ITEMS" }, 400);
         throw error;
       }
-      return J({ ok: true, order: data });
+      const createdOrder = Array.isArray(data) ? data[0] : data;
+      let notification = { configured: Boolean(Deno.env.get("SLACK_ORDER_WEBHOOK_URL")), sent: false };
+      if (createdOrder?.id) {
+        const { data: orderForNotification } = await sb.from("sl_orders").select("order_no,channel_name,total_qty,total_amount,currency_code").eq("id", createdOrder.id).maybeSingle();
+        if (orderForNotification) notification = await notifySlack(orderForNotification, String(body.slackNote || "").slice(0, 2000));
+      }
+      return J({ ok: true, order: data, notification });
     }
 
     if (body.action === "status") {
