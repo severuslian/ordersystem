@@ -114,7 +114,33 @@ Deno.serve(async (req) => {
         return J({ error: "INVALID_CURRENCY" }, 400);
       }
 
-      const { data, error } = await sb.rpc("sl_create_order_atomic", {
+      const sourceOrderNo = String(body.sourceOrderNo || "").trim();
+      const sourceBranch = String(body.sourceBranch || "").trim();
+      const sourceImportHash = String(body.sourceImportHash || "").trim();
+      if (sourceOrderNo) {
+        const incoming = body.items.map((item: any) => `${String(item?.productId || "").trim()}:${Number(item?.qty || 0)}`).sort().join("|");
+        const { data: pendingManual, error: pendingError } = await sb.from("sl_orders")
+          .select("id,order_no,items")
+          .eq("channel_code", code)
+          .eq("status", "pending")
+          .is("source_order_no", null);
+        if (pendingError) throw pendingError;
+        const matchedManual = (pendingManual || []).find((order: any) =>
+          (order.items || []).map((item: any) => `${String(item.productId || "").trim()}:${Number(item.qty || 0)}`).sort().join("|") === incoming
+        );
+        if (matchedManual) return J({ ok: true, duplicate: true, manualDuplicate: true, order: { id: matchedManual.id, orderNo: matchedManual.order_no } });
+      }
+      const rpcName = sourceOrderNo ? "sl_create_restock_order_atomic" : "sl_create_order_atomic";
+      const rpcPayload = sourceOrderNo ? {
+        p_buyer_email: String(channel.email || "").trim().toLowerCase(),
+        p_channel_code: code,
+        p_currency_code: currencyCode,
+        p_language: String(channel.lang || body.language || "en"),
+        p_items: body.items.map((item: any) => ({ productId: String(item?.productId || "").trim(), qty: item?.qty })),
+        p_source_order_no: sourceOrderNo,
+        p_source_branch: sourceBranch,
+        p_source_import_hash: sourceImportHash || null,
+      } : {
         p_buyer_email: String(channel.email || "").trim().toLowerCase(),
         p_channel_code: code,
         p_currency_code: currencyCode,
@@ -123,7 +149,8 @@ Deno.serve(async (req) => {
           productId: String(item?.productId || "").trim(),
           qty: item?.qty,
         })),
-      });
+      };
+      const { data, error } = await sb.rpc(rpcName, rpcPayload);
       if (error) {
         const message = String(error.message || "");
         if (
@@ -142,6 +169,9 @@ Deno.serve(async (req) => {
           message.includes("EMPTY_ORDER")
         ) return J({ error: "INVALID_ITEMS" }, 400);
         throw error;
+      }
+      if (data?.duplicate === true) {
+        return J({ ok: true, duplicate: true, order: data });
       }
       const createdOrder = Array.isArray(data) ? data[0] : data;
       let notification = { configured: Boolean(Deno.env.get("SLACK_ORDER_WEBHOOK_URL")), sent: false };

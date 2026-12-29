@@ -16,8 +16,15 @@ Deno.serve(async req=>{
     const body=await req.json(),sb=S();
     if(!await session(sb,body.accessToken))return J({error:"ADMIN_REQUIRED"},403);
     if(body.action==="check"){
-      const {data,error}=await sb.from("sl_restock_imports").select("id,source_filename,channel_code,source_order_no,delivery_date,status,created_at").eq("source_hash",String(body.sourceHash||"")).maybeSingle();
-      if(error)throw error;return J({duplicate:Boolean(data),import:data||null});
+      const keys=Array.isArray(body.sourceKeys)?body.sourceKeys.map((key:any)=>String(key||"").trim()).filter(Boolean):[];
+      if(!keys.length&&body.sourceHash)keys.push(`__hash__::${String(body.sourceHash).trim()}`);
+      const [keyResult,hashResult]=await Promise.all([
+        keys.length?sb.from("sl_restock_imports").select("id,source_key,source_filename,channel_code,source_order_no,delivery_date,status,order_ids,created_at").in("source_key",keys):Promise.resolve({data:[],error:null}),
+        body.sourceHash?sb.from("sl_restock_imports").select("id,source_key,source_filename,channel_code,source_order_no,delivery_date,status,order_ids,created_at").eq("source_hash",String(body.sourceHash)).limit(50):Promise.resolve({data:[],error:null}),
+      ]);
+      if(keyResult.error)throw keyResult.error;if(hashResult.error)throw hashResult.error;
+      const map=new Map<string,any>();[...(keyResult.data||[]),...(hashResult.data||[])].forEach(row=>map.set(row.source_key,row));
+      return J({duplicates:[...map.values()],duplicate:map.size>0,import:[...map.values()][0]||null});
     }
     if(body.action==="list"){
       const [imports,mappings]=await Promise.all([
@@ -28,14 +35,16 @@ Deno.serve(async req=>{
     }
     if(body.action==="save"){
       const sourceHash=String(body.sourceHash||"").trim(),filename=String(body.sourceFilename||"").trim();
-      if(!/^[a-f0-9]{64}$/.test(sourceHash)||!filename||!['pdf','xlsx'].includes(body.format)||!String(body.channelCode||'').trim())return J({error:"INVALID_IMPORT"},400);
-      const {data:existing}=await sb.from("sl_restock_imports").select("id,status").eq("source_hash",sourceHash).maybeSingle();
-      if(existing)return J({error:"DUPLICATE_IMPORT",import:existing},409);
-      const {data:record,error}=await sb.from("sl_restock_imports").insert({source_hash:sourceHash,source_filename:filename,format:body.format,channel_code:String(body.channelCode).trim(),source_order_no:String(body.sourceOrderNo||'').trim()||null,delivery_date:String(body.deliveryDate||'').trim()||null,status:body.status==='created'?'created':'previewed',payload:body.payload||{},order_ids:Array.isArray(body.orderIds)?body.orderIds.map(String):[]}).select().single();
+      const records=Array.isArray(body.records)?body.records: [body];
+      if(!/^[a-f0-9]{64}$/.test(sourceHash)||!filename||!records.length)return J({error:"INVALID_IMPORT"},400);
+      const normalized=records.map((record:any)=>({source_hash:sourceHash,source_key:String(record.sourceKey||`${record.channelCode||''}::${record.sourceOrderNo||''}`).trim(),source_filename:filename,format:body.format,channel_code:String(record.channelCode||'').trim(),source_order_no:String(record.sourceOrderNo||'').trim()||null,delivery_date:String(record.deliveryDate||'').trim()||null,status:body.status==='created'?'created':'previewed',payload:record.payload||{},order_ids:Array.isArray(record.orderIds)?record.orderIds.map(String):[]}));
+      if(normalized.some((record:any)=>!record.source_key||!record.channel_code||!record.source_order_no||!['pdf','xlsx'].includes(record.format)))return J({error:"INVALID_IMPORT"},400);
+      const keys=normalized.map((record:any)=>record.source_key);const {data:existing}=await sb.from("sl_restock_imports").select("id,source_key,status").in("source_key",keys);if(existing?.length)return J({error:"DUPLICATE_IMPORT",duplicates:existing},409);
+      const {data:recordsSaved,error}=await sb.from("sl_restock_imports").insert(normalized).select();
       if(error)throw error;
-      const maps=Array.isArray(body.mappings)?body.mappings.filter((item:any)=>item?.externalSku&&item?.productId).map((item:any)=>({channel_code:String(body.channelCode).trim(),external_sku:String(item.externalSku).trim(),product_id:String(item.productId).trim(),source_name:String(item.sourceName||'').trim()||null,last_seen_at:new Date().toISOString()})):[];
+      const maps=Array.isArray(body.mappings)?body.mappings.filter((item:any)=>item?.externalSku&&item?.productId&&item?.channelCode).map((item:any)=>({channel_code:String(item.channelCode).trim(),external_sku:String(item.externalSku).trim(),product_id:String(item.productId).trim(),source_name:String(item.sourceName||'').trim()||null,last_seen_at:new Date().toISOString()})):[];
       if(maps.length){const {error:mappingError}=await sb.from("sl_restock_mappings").upsert(maps,{onConflict:'channel_code,external_sku'});if(mappingError)throw mappingError;}
-      return J({ok:true,import:record});
+      return J({ok:true,imports:recordsSaved||[]});
     }
     return J({error:"BAD_ACTION"},400);
   }catch(error){return J({error:error instanceof Error?error.message:String(error)},400);}

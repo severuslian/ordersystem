@@ -934,11 +934,12 @@ img,canvas,video{max-width:100%;}
       <button class="modal-close" onclick="closeAdminOrderCreateModal()">✕</button>
     </div>
     <div class="modal-body">
-      <div class="order-edit-note">選擇通路與商品後建立正式訂單。訂單會成為「待出貨」並立即扣除庫存；若該通路已有待出貨訂單，系統將禁止重複建立。</div>
+      <div class="order-edit-note">選擇通路與商品後建立正式訂單。訂單會成為「待出貨」並立即扣除庫存；若填入原始採購單號，系統會以通路＋採購單號防止重複建立。</div>
       <div class="admin-order-create-config">
         <div class="form-group"><label class="form-label">通路商</label><select class="form-select" id="admin-order-channel" onchange="adminOrderCreateChannelChanged()"></select></div>
         <div class="form-group"><label class="form-label">訂單幣別</label><select class="form-select" id="admin-order-currency" onchange="renderAdminOrderCreateItems()"></select></div>
         <div class="form-group"><label class="form-label">訂單預設語言</label><div class="admin-order-language-display" id="admin-order-language">—</div></div>
+        <div class="form-group"><label class="form-label">原始採購單號（選填）</label><input class="form-input" id="admin-order-source-po" placeholder="輸入 PO 可啟用防重複"></div>
       </div>
       <div id="admin-order-create-add" class="order-edit-add"></div>
       <div id="admin-order-create-items" style="margin-top:16px;"></div>
@@ -1544,7 +1545,7 @@ function detectRestockChannelFromText(text){
     const label=`${channel.name||''} ${channel.code||''}`;
     if(/誠品生活/.test(value)&&/誠品/.test(label)){
       const branchTokens=label.replace(/誠品生活/g,'').replace(/中央|線上/g,'').split(/專店|店/).filter(Boolean);
-      if(/中央物流|中央/.test(value)&&/中央/.test(label))return true;
+      if((/中央物流|中央/.test(value)&&/中央/.test(label))||(/線上/.test(value)&&/線上/.test(label)))return true;
       return branchTokens.some(token=>token.length>1&&value.includes(token));
     }
     return /蔦屋|tsutaya/i.test(value)&&/蔦屋|tsutaya/i.test(label);
@@ -1600,7 +1601,7 @@ async function parseRestockFile(){
   try{
     const channelSelect=document.getElementById('restock-channel');restockImportState.channelCode=String(channelSelect?.value||restockImportState.channelCode||'').trim();
     restockImportState.parsed=restockImportState.format==='pdf'?await parseEsliteRestockPdf(restockImportState.arrayBuffer,file.name):parseTsutayaRestockWorkbook(restockImportState.arrayBuffer,file.name);
-    restockImportState.parsed.channelCode=restockImportState.channelCode||restockImportState.parsed.channelCode||'';
+    if(restockImportState.channelCode)restockImportState.parsed.channelCode=restockImportState.channelCode;
     resolveRestockRows(restockImportState.parsed);
     renderRestockPreview();
     await checkRestockDuplicate();
@@ -1620,24 +1621,28 @@ function extractPdfLines(textContent){
 }
 async function parseEsliteRestockPdf(buffer,filename){
   if(!globalThis.pdfjsLib)throw new Error('PDF 解析元件尚未載入，請重新整理後再試');
-  const pdf=await pdfjsLib.getDocument({data:buffer}).promise;const rows=[];let branch='';let sourceOrderNo='';let deliveryDate='';let detectedChannelCode=detectRestockChannel(filename,'pdf');
+  const pdf=await pdfjsLib.getDocument({data:buffer}).promise;const groups=[];let detectedChannelCode=detectRestockChannel(filename,'pdf');
   for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
     const page=await pdf.getPage(pageNo),content=await page.getTextContent();
+    const pageRows=[];let branch='',sourceOrderNo='',deliveryDate='',pageChannelCode='';
     for(const line of extractPdfLines(content)){
-      const channelFromLine=detectRestockChannelFromText(line);if(channelFromLine)detectedChannelCode=channelFromLine;
+      const channelFromLine=detectRestockChannelFromText(line);if(channelFromLine)pageChannelCode=channelFromLine;
       const order=line.match(/採購單號\s*[:：]?\s*([A-Za-z0-9-]+)/);if(order)sourceOrderNo=order[1];
       const date=line.match(/應交貨日期\s*[:：]?\s*([0-9]{4}[\/.-][0-9]{1,2}[\/.-][0-9]{1,2})/);if(date)deliveryDate=date[1].replace(/[.-]/g,'/');
-      const point=line.match(/送貨點\s*[:：]?\s*(.+?)(?:\s+應交貨日期|\s+地址|\s+電話|$)/);if(point){branch=point[1].trim();const branchChannel=detectRestockChannelFromText(`誠品生活 ${branch}`);if(branchChannel)detectedChannelCode=branchChannel;}
+      const point=line.match(/送貨點\s*[:：]?\s*(.+?)(?:\s+應交貨日期|\s+地址|\s+電話|$)/);if(point){branch=point[1].trim();const branchChannel=detectRestockChannelFromText(`誠品生活 ${branch}`);if(branchChannel)pageChannelCode=branchChannel;}
       const skuMatches=[...line.matchAll(/\b\d{13}\b/g)];
       if(skuMatches.length<2)continue;
       const sku=skuMatches[1][0],after=line.slice((skuMatches[1].index||0)+sku.length),qtyMatch=after.match(/\s+(\d+)\s+/);if(!qtyMatch)continue;
       const firstEnd=(skuMatches[0].index||0)+skuMatches[0][0].length;
       const name=line.slice(firstEnd,skuMatches[1].index||firstEnd).replace(/[|｜/]+$/,'').trim();
-      rows.push({branch:branch||'未辨識分店',sourceSku:normalizeImportSku(sku),sourceName:name,requestedQty:parseImportQty(qtyMatch[1]),sourceOrderNo,deliveryDate});
+      pageRows.push({branch:branch||'未辨識分店',sourceSku:normalizeImportSku(sku),sourceName:name,requestedQty:parseImportQty(qtyMatch[1]),sourceOrderNo,deliveryDate});
     }
+    const resolvedChannel=pageChannelCode||detectedChannelCode||'';
+    if(pageRows.length||sourceOrderNo)groups.push({branch:branch||'未辨識分店',channelCode:resolvedChannel,sourceOrderNo,deliveryDate,rows:pageRows,pageNo});
   }
+  const rows=groups.flatMap(group=>group.rows.map(row=>({...row,channelCode:group.channelCode,sourceOrderNo:group.sourceOrderNo,deliveryDate:group.deliveryDate,branch:group.branch})));
   if(!rows.length)throw new Error('找不到誠品商品條碼與數量欄位');
-  return {format:'pdf',channelCode:detectedChannelCode,sourceOrderNo,deliveryDate,rows};
+  return {format:'pdf',channelCode:groups.length===1?groups[0].channelCode:'',sourceOrderNo:groups.length===1?groups[0].sourceOrderNo:'',deliveryDate:groups.length===1?groups[0].deliveryDate:'',rows,sourceGroups:groups.map(group=>({pageNo:group.pageNo,branch:group.branch,channelCode:group.channelCode,sourceOrderNo:group.sourceOrderNo,deliveryDate:group.deliveryDate}))};
 }
 function parseTsutayaRestockWorkbook(buffer,filename){
   if(!globalThis.XLSX)throw new Error('Excel 解析元件尚未載入，請重新整理後再試');
@@ -1658,64 +1663,75 @@ function parseTsutayaRestockWorkbook(buffer,filename){
       const row=matrix[r]||[],sku=normalizeImportSku(row[skuIndex]),name=String(row[nameIndex]??'').trim(),qty=parseImportQty(row[qtyIndex]);
       if(!sku&&!name&&!qty)continue;
       if(!sku||!qty)continue;
-      rows.push({branch:branch||'未辨識分店',sourceSku:sku,sourceName:name,requestedQty:qty,sourceOrderNo,deliveryDate,sheetName});
+      rows.push({branch:branch||'未辨識分店',sourceSku:sku,sourceName:name,requestedQty:qty,sourceOrderNo:sourceOrderNo||sheetName||filename.replace(/\.[^.]+$/,''),deliveryDate,sheetName,channelCode});
     }
   });
   if(!rows.length)throw new Error('找不到蔦屋商品代號與叫貨數量欄位');
-  return {format:'xlsx',channelCode,sourceOrderNo,deliveryDate,rows};
+  return {format:'xlsx',channelCode,sourceOrderNo:sourceOrderNo||filename.replace(/\.[^.]+$/,''),deliveryDate,rows};
 }
 function resolveRestockRows(parsed){
-  const selectedChannel=restockImportState.channelCode||parsed.channelCode||'';parsed.channelCode=selectedChannel;
-  const productBySku=new Map(),productByName=new Map();products.forEach(product=>{const sku=normalizeImportSku(product.barcode||product.sku||product.id);if(sku)productBySku.set(sku,product);const key=normalizeImportText(product.name);if(key){const list=productByName.get(key)||[];list.push(product);productByName.set(key,list);}});
-  const saved=JSON.parse(localStorage.getItem('sl_restock_mappings')||'{}');const mapping=saved[selectedChannel]||{};const available=Object.fromEntries(products.map(product=>[String(product.id),Math.max(0,Number(product.stock??0))]));const anomalies=[];
+  const manualChannel=restockImportState.channelCode||'';
+  const productBySku=new Map();products.forEach(product=>{const sku=normalizeImportSku(product.barcode||product.sku||product.id);if(sku)productBySku.set(sku,product);});
+  const saved=JSON.parse(localStorage.getItem('sl_restock_mappings')||'{}');const available=Object.fromEntries(products.map(product=>[String(product.id),Math.max(0,Number(product.stock??0))]));const anomalies=[];const mappingByChannel={};
   const groups={};
   parsed.rows.forEach(row=>{
+    const selectedChannel=manualChannel||row.channelCode||parsed.channelCode||'';
+    const mapping=mappingByChannel[selectedChannel]??(mappingByChannel[selectedChannel]=saved[selectedChannel]||{});
     const mappedId=mapping[row.sourceSku],product=productBySku.get(row.sourceSku)||products.find(item=>String(item.id)===String(mappedId));
-    if(!selectedChannel)anomalies.push({...row,reason:'無法辨識通路，請手動選擇通路'});
+    if(!selectedChannel){anomalies.push({...row,reason:'無法辨識通路，請手動選擇通路'});return;}
     if(!product){anomalies.push({...row,reason:'找不到完全相符的商品 SKU／條碼，未自行猜測'});return;}
     const channel=(settings.channels||[]).find(item=>String(item.code||'').toUpperCase()===String(selectedChannel).toUpperCase());
     const channelPrice=product.channel_prices?.[channel?.name||''];
     const hidden=channelPrice?.hidden===true;
     const requested=Math.max(0,Number(row.requestedQty||0)),remaining=available[String(product.id)]??0,supplied=hidden?0:Math.min(requested,remaining),shortage=requested-supplied;
     available[String(product.id)]=Math.max(0,remaining-supplied);
-    const key=`${row.branch}::${selectedChannel}`;const group=groups[key]??={branch:row.branch,channelCode:selectedChannel,items:[],sourceOrderNo:row.sourceOrderNo,deliveryDate:row.deliveryDate};
+    const key=`${row.branch}::${selectedChannel}::${row.sourceOrderNo||''}`;const group=groups[key]??={branch:row.branch,channelCode:selectedChannel,items:[],sourceOrderNo:row.sourceOrderNo,deliveryDate:row.deliveryDate};
     const existing=group.items.find(item=>String(item.productId)===String(product.id));if(existing){existing.requestedQty+=requested;existing.suppliedQty+=supplied;existing.shortageQty+=shortage;}else group.items.push({productId:String(product.id),sourceSku:row.sourceSku,sourceName:row.sourceName,productName:product.name||product.nameEn||'',requestedQty:requested,suppliedQty:supplied,shortageQty:shortage,hidden,stockAtImport:Number(product.stock??0)});
     if(hidden)anomalies.push({...row,productId:product.id,reason:'商品在此通路已設定為隱藏，不下單'});
     else if(shortage>0)anomalies.push({...row,productId:product.id,reason:`庫存不足，最多供應 ${supplied} 件`});
     mapping[row.sourceSku]=String(product.id);
   });
-  parsed.groups=Object.values(groups).map(group=>({...group,items:group.items.filter(item=>item.suppliedQty>0)}));parsed.anomalies=anomalies;parsed.mapping=mapping;restockImportState.mappings=mapping;
-  localStorage.setItem('sl_restock_mappings',JSON.stringify(saved));
+  parsed.groups=Object.values(groups).map(group=>({...group,items:group.items.filter(item=>item.suppliedQty>0)}));parsed.anomalies=anomalies;parsed.mapping=mappingByChannel;restockImportState.mappings=Object.assign({},...Object.entries(mappingByChannel).map(([channel,mapping])=>Object.fromEntries(Object.entries(mapping).map(([externalSku,productId])=>[`${channel}::${externalSku}`,productId]))));
+  localStorage.setItem('sl_restock_mappings',JSON.stringify({...saved,...mappingByChannel}));
 }
 async function checkRestockDuplicate(){
-  if(!restockImportState.sourceHash||!supplierAccessToken)return;
-  try{const {data}=await sbClient.functions.invoke('restock-import',{body:{action:'check',accessToken:supplierAccessToken,sourceHash:restockImportState.sourceHash}});if(data?.duplicate){restockImportState.parsed.duplicate=data.import;renderRestockPreview();}}catch(error){console.warn('Restock duplicate check failed',error);}
+  if(!restockImportState.sourceHash||!supplierAccessToken||!restockImportState.parsed)return;
+  const sourceKeys=[...new Set((restockImportState.parsed.groups||restockImportState.parsed.sourceGroups||[]).map(group=>`${group.channelCode||''}::${group.sourceOrderNo||''}`).filter(key=>!key.startsWith('::')))]
+    .concat(restockImportState.parsed.rows?.map(row=>`${row.channelCode||''}::${row.sourceOrderNo||''}`).filter(key=>!key.startsWith('::'))||[]);
+  try{const {data}=await sbClient.functions.invoke('restock-import',{body:{action:'check',accessToken:supplierAccessToken,sourceHash:restockImportState.sourceHash,sourceKeys:[...new Set(sourceKeys)]}});restockImportState.parsed.duplicates=data?.duplicates||[];restockImportState.parsed.duplicate=restockImportState.parsed.duplicates[0]||null;renderRestockPreview();}catch(error){console.warn('Restock duplicate check failed',error);}
 }
 function renderRestockPreview(){
   const parsed=restockImportState.parsed,section=document.getElementById('restock-preview-section');if(!parsed||!section)return;section.style.display='block';
   const allItems=(parsed.groups||[]).flatMap(group=>group.items||[]),requested=allItems.reduce((sum,item)=>sum+Number(item.requestedQty||0),0),supplied=allItems.reduce((sum,item)=>sum+Number(item.suppliedQty||0),0),shortage=allItems.reduce((sum,item)=>sum+Number(item.shortageQty||0),0);
   document.getElementById('restock-summary').innerHTML=`<div class="stat-pill"><div class="stat-val">${(parsed.groups||[]).length}</div><div class="stat-lbl">分店／訂單</div></div><div class="stat-pill"><div class="stat-val">${requested.toLocaleString()}</div><div class="stat-lbl">原始叫貨數量</div></div><div class="stat-pill"><div class="stat-val">${supplied.toLocaleString()}</div><div class="stat-lbl">實際可供數量</div></div><div class="stat-pill"><div class="stat-val" style="color:${shortage?'var(--err)':'var(--text)'}">${shortage.toLocaleString()}</div><div class="stat-lbl">缺貨數量</div></div>`;
-  document.getElementById('restock-preview').innerHTML=(parsed.groups||[]).length?(parsed.groups||[]).map(group=>`<div style="margin-bottom:16px;"><div style="font-weight:600;margin-bottom:7px;">${x(group.branch)} <span class="tag">${x(group.channelCode)}</span></div><div style="overflow-x:auto;"><table class="fee-table"><thead><tr><th>商品</th><th>貨號</th><th>叫貨</th><th>可供</th><th>缺貨</th></tr></thead><tbody>${group.items.length?group.items.map(item=>`<tr><td>${x(item.productName||item.sourceName||'—')}</td><td>${x(item.sourceSku)}</td><td>${Number(item.requestedQty)}</td><td>${Number(item.suppliedQty)}</td><td style="color:${item.shortageQty?'var(--err)':'inherit'}">${Number(item.shortageQty)}</td></tr>`).join(''):'<tr><td colspan="5" style="color:var(--hint);text-align:center;">此分店沒有可下單品項</td></tr>'}</tbody></table></div></div>`).join(''):'<div class="empty-state"><p>沒有可建立的分店訂單</p></div>';
-  const messages=[];if(parsed.duplicate)messages.push(`此檔案已匯入（${parsed.duplicate.status==='created'?'已建立訂單':'已記錄'}），禁止重複下單。`);if(parsed.anomalies?.length)messages.push(...parsed.anomalies.map(item=>`${item.sourceSku||item.sourceName||'資料列'}：${item.reason}`));
+  document.getElementById('restock-preview').innerHTML=(parsed.groups||[]).length?(parsed.groups||[]).map(group=>`<div style="margin-bottom:16px;"><div style="font-weight:600;margin-bottom:7px;">${x(group.branch)} <span class="tag">${x(group.channelCode)}</span> <span class="tag">PO：${x(group.sourceOrderNo||'未辨識')}</span></div><div style="overflow-x:auto;"><table class="fee-table"><thead><tr><th>商品</th><th>貨號</th><th>叫貨</th><th>可供</th><th>缺貨</th></tr></thead><tbody>${group.items.length?group.items.map(item=>`<tr><td>${x(item.productName||item.sourceName||'—')}</td><td>${x(item.sourceSku)}</td><td>${Number(item.requestedQty)}</td><td>${Number(item.suppliedQty)}</td><td style="color:${item.shortageQty?'var(--err)':'inherit'}">${Number(item.shortageQty)}</td></tr>`).join(''):'<tr><td colspan="5" style="color:var(--hint);text-align:center;">此分店沒有可下單品項</td></tr>'}</tbody></table></div></div>`).join(''):'<div class="empty-state"><p>沒有可建立的分店訂單</p></div>';
+  const duplicateKeys=new Set((parsed.duplicates||[]).map(record=>record.source_key));
+  const messages=[];if(parsed.duplicates?.length)messages.push(...parsed.duplicates.map(record=>`${record.channel_code}／PO ${record.source_order_no} 已有匯入訂單（${record.status==='created'?'已建立':'已記錄'}），本次略過`));if(parsed.anomalies?.length)messages.push(...parsed.anomalies.map(item=>`${item.sourceSku||item.sourceName||'資料列'}：${item.reason}`));
   document.getElementById('restock-anomalies').innerHTML=messages.length?`<div style="padding:11px 13px;border-radius:var(--rs);background:var(--err-bg);color:var(--err);font-size:12px;line-height:1.7;"><strong>異常／提醒</strong><br>${messages.map(x).join('<br>')}</div>`:'<div style="padding:11px 13px;border-radius:var(--rs);background:var(--ok-bg);color:var(--ok);font-size:12px;">✅ 商品、通路與庫存檢查完成，可以建立訂單。</div>';
-  const create=document.getElementById('restock-create-btn');create.disabled=Boolean(parsed.duplicate)||!parsed.channelCode||!parsed.groups?.some(group=>group.items?.length)||Boolean(parsed.anomalies?.some(item=>!item.productId||item.reason.includes('隱藏')));
+  const newGroups=(parsed.groups||[]).filter(group=>!duplicateKeys.has(`${group.channelCode||''}::${group.sourceOrderNo||''}`));
+  const create=document.getElementById('restock-create-btn');create.disabled=!newGroups.some(group=>group.items?.length)||Boolean(parsed.anomalies?.some(item=>!item.productId||item.reason.includes('隱藏')));
 }
 async function createRestockOrders(){
   const parsed=restockImportState.parsed;if(!parsed||!supplierAccessToken)return;
-  if(parsed.duplicate){alert('此檔案已匯入，系統已禁止重複下單');return;}
-  const groups=(parsed.groups||[]).filter(group=>group.items?.length);if(!groups.length){alert('沒有可建立訂單的品項');return;}
+  const duplicateKeys=new Set((parsed.duplicates||[]).map(record=>record.source_key));
+  const groups=(parsed.groups||[]).filter(group=>!duplicateKeys.has(`${group.channelCode||''}::${group.sourceOrderNo||''}`));if(!groups.some(group=>group.items?.length)){alert('沒有新的可建立訂單品項');return;}
   if(parsed.anomalies?.some(item=>!item.productId||item.reason.includes('隱藏'))){alert('仍有無法配對或被隱藏的品項，請先處理異常');return;}
-  if(!confirm(`確認建立 ${groups.length} 筆補貨訂單並依可供數量扣除庫存？`))return;
-  const mergedByChannel={};groups.forEach(group=>{const merged=mergedByChannel[group.channelCode]??={...group,branch:groups.filter(item=>item.channelCode===group.channelCode).map(item=>item.branch).filter(Boolean).join('、'),items:[]};group.items.forEach(item=>{const existing=merged.items.find(value=>String(value.productId)===String(item.productId));if(existing){existing.suppliedQty+=Number(item.suppliedQty||0);existing.requestedQty+=Number(item.requestedQty||0);existing.shortageQty+=Number(item.shortageQty||0);}else merged.items.push({...item});});});
-  const orderGroups=Object.values(mergedByChannel);
-  const button=document.getElementById('restock-create-btn');button.disabled=true;button.textContent='建立中…';const created=[];
+  const mergedBySource={};groups.forEach(group=>{const sourceKey=`${group.channelCode||''}::${group.sourceOrderNo||''}`;const merged=mergedBySource[sourceKey]??={...group,sourceKey,branch:'',items:[]};merged.branch=[merged.branch,group.branch].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join('、');group.items.forEach(item=>{const existing=merged.items.find(value=>String(value.productId)===String(item.productId));if(existing){existing.suppliedQty+=Number(item.suppliedQty||0);existing.requestedQty+=Number(item.requestedQty||0);existing.shortageQty+=Number(item.shortageQty||0);}else merged.items.push({...item});});});
+  const orderGroups=Object.values(mergedBySource);
+  if(!confirm(`確認建立 ${orderGroups.filter(group=>group.items.length).length} 筆補貨訂單並依可供數量扣除庫存？`))return;
+  const button=document.getElementById('restock-create-btn');button.disabled=true;button.textContent='建立中…';const created=[],createdByKey={};
   try{
     for(const group of orderGroups){
+      if(!group.items.length)continue;
       const shortageNote=group.items.filter(item=>Number(item.shortageQty||0)>0).map(item=>`${item.productName||item.sourceSku} 缺 ${Number(item.shortageQty)} 件`).join('；');
-      const {data,error}=await sbClient.functions.invoke('admin-orders',{body:{action:'create',accessToken:supplierAccessToken,channelCode:group.channelCode,currencyCode:(settings.channels||[]).find(c=>c.code===group.channelCode)?.defaultCurrency||'TWD',language:(settings.channels||[]).find(c=>c.code===group.channelCode)?.lang||'zh',slackNote:shortageNote,items:group.items.map(item=>({productId:item.productId,qty:item.suppliedQty}))}});
+      const {data,error}=await sbClient.functions.invoke('admin-orders',{body:{action:'create',accessToken:supplierAccessToken,channelCode:group.channelCode,currencyCode:(settings.channels||[]).find(c=>c.code===group.channelCode)?.defaultCurrency||'TWD',language:(settings.channels||[]).find(c=>c.code===group.channelCode)?.lang||'zh',sourceOrderNo:group.sourceOrderNo,sourceBranch:group.branch,sourceImportHash:restockImportState.sourceHash,slackNote:shortageNote,items:group.items.map(item=>({productId:item.productId,qty:item.suppliedQty}))}});
       if(error||data?.error){const code=data?.error||error?.message||'';if(String(code).includes('PENDING_ORDER_EXISTS'))throw new Error(`${group.branch}：此通路已有待出貨訂單，請先完成或取消後再匯入`);if(String(code).includes('INSUFFICIENT_STOCK'))throw new Error(`${group.branch}：建立時庫存已變動，請重新解析`);throw new Error(`${group.branch}：訂單建立失敗`);}created.push(data.order);
+      if(data?.duplicate)created.push(data.order);
+      createdByKey[group.sourceKey]=data?.order?.id||data?.order?.orderId||'';
     }
-    const payload={action:'save',accessToken:supplierAccessToken,sourceHash:restockImportState.sourceHash,sourceFilename:restockImportState.file?.name||'',format:parsed.format,channelCode:parsed.channelCode,sourceOrderNo:parsed.sourceOrderNo||'',deliveryDate:parsed.deliveryDate||'',status:'created',payload:{groups:parsed.groups,anomalies:parsed.anomalies},orderIds:created.map(order=>order?.id).filter(Boolean),mappings:Object.entries(restockImportState.mappings).map(([externalSku,productId])=>({externalSku,productId}))};
+    const recordMap={};groups.forEach(group=>{const sourceKey=`${group.channelCode||''}::${group.sourceOrderNo||''}`;const record=recordMap[sourceKey]??={sourceKey,channelCode:group.channelCode,sourceOrderNo:group.sourceOrderNo,deliveryDate:group.deliveryDate,orderIds:createdByKey[sourceKey]?[createdByKey[sourceKey]]:[],payload:{groups:[],anomalies:parsed.anomalies}};record.payload.groups.push(group);});const records=Object.values(recordMap);
+    const mappings=[];Object.entries(parsed.mapping||{}).forEach(([channel,values])=>Object.entries(values||{}).forEach(([externalSku,productId])=>mappings.push({channelCode:channel,externalSku,productId})));
+    const payload={action:'save',accessToken:supplierAccessToken,sourceHash:restockImportState.sourceHash,sourceFilename:restockImportState.file?.name||'',format:parsed.format,status:'created',records,mappings};
     const saved=await sbClient.functions.invoke('restock-import',{body:payload});if(saved.error||saved.data?.error)throw new Error('訂單已建立，但補貨匯入紀錄保存失敗，請保留來源檔案並聯絡管理者');
     await loadOrders(true);await loadFromSupabase(supplierAccessToken);renderProducts();await loadRestockHistory();showToast(`✅ 已建立 ${created.length} 筆補貨訂單，並保存來源檔案紀錄`);renderRestockPreview();
   }catch(error){alert(error.message||'補貨訂單建立失敗');}
@@ -4040,6 +4056,7 @@ function openAdminOrderCreateModal(){
   if(!channels.length){alert('請先在設定中建立至少一個通路商');return;}
   if(!products.length){alert('目前沒有可加入訂單的商品');return;}
   adminNewOrderItems=[];
+  const sourcePo=document.getElementById('admin-order-source-po');if(sourcePo)sourcePo.value='';
   const channelSelect=document.getElementById('admin-order-channel');
   channelSelect.innerHTML=channels.map(c=>`<option value="${x(c.code)}">${x(c.name||c.code)}（${x(c.code)}）</option>`).join('');
   document.getElementById('admin-order-create-modal').classList.remove('hidden');
@@ -4132,7 +4149,8 @@ async function saveAdminCreatedOrder(btn){
   const oldText=btn.textContent;btn.disabled=true;btn.textContent='建立中…';
   try{
     const orderLanguage=['zh','en','ja','ko'].includes(channel.lang)?channel.lang:'zh';
-    const {data,error}=await sbClient.functions.invoke('admin-orders',{body:{action:'create',accessToken:supplierAccessToken,channelCode:channel.code,currencyCode:currency.code,language:orderLanguage,items}});
+    const sourceOrderNo=String(document.getElementById('admin-order-source-po')?.value||'').trim();
+    const {data,error}=await sbClient.functions.invoke('admin-orders',{body:{action:'create',accessToken:supplierAccessToken,channelCode:channel.code,currencyCode:currency.code,language:orderLanguage,sourceOrderNo,sourceBranch:'管理員手動建立',items}});
     if(error||data?.error){
       const code=String(data?.error||error?.message||'');
       if(code.includes('PENDING_ORDER_EXISTS'))throw new Error('此通路目前已有待出貨訂單，完成出貨或取消後才能再建立');
