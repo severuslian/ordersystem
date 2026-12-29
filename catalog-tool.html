@@ -1535,7 +1535,7 @@ function detectRestockChannel(filename,format){
   const name=String(filename||'').toLowerCase();
   const candidates=restockChannelOptions().filter(channel=>{
     const label=`${channel.name||''} ${channel.code||''}`.toLowerCase();
-    return /誠品|eslite/.test(name)&&/誠品|eslite/.test(label) || /蔦屋|tsutaya/.test(name)&&/蔦屋|tsutaya/.test(label);
+    return /誠品|eslite/.test(name)&&/誠品|eslite/.test(label) || /蔦屋|tsutaya|\btbs\b/.test(name)&&/蔦屋|tsutaya|\btbs\b/.test(label);
   });
   if(candidates.length===1)return candidates[0].code;
   return '';
@@ -1549,7 +1549,7 @@ function detectRestockChannelFromText(text){
       if((/中央物流|中央/.test(value)&&/中央/.test(label))||(/線上/.test(value)&&/線上/.test(label)))return true;
       return branchTokens.some(token=>token.length>1&&value.includes(token));
     }
-    return /蔦屋|tsutaya/i.test(value)&&/蔦屋|tsutaya/i.test(label);
+    return /蔦屋|tsutaya|\btbs\b/i.test(value)&&/蔦屋|tsutaya|\btbs\b/i.test(label);
   });
   return candidates.length===1?candidates[0].code:'';
 }
@@ -1569,6 +1569,7 @@ function parseImportQty(value){
 }
 function inferBranchFromFilename(filename){
   const name=String(filename||'');
+  const tbs=name.match(/^TBS[_\s-]?([^_\s-]+?)(?:[_\s-]|$)/i);if(tbs)return `蔦屋${tbs[1]}`;
   const direct=name.match(/^(.+?店)(?:[_\s-]|$)/);if(direct)return direct[1].trim();
   const match=name.match(/(?:TSUTAYA[-_\s]*)?([^()（）]+?店)(?:[0-9]{4,}|更新|寄售|報表|\.xlsx|\.xls|$)/i);
   return match?.[1]?.trim()||'';
@@ -1651,18 +1652,18 @@ function ocrRestockLines(text){
 function parseOcrRestockRow(line,context){
   const raw=String(line||'').trim();
   if(!raw||/商品名稱|商品代號|貨號|叫貨數量|訂單數量|銷售|庫存|合計|總計/i.test(raw))return null;
-  const skuMatches=[...raw.matchAll(/\b\d{8,14}\b/g)];
+  const compacted=raw.replace(/(?:\d\s+){7,}\d/g,match=>match.replace(/\s+/g,''));
+  const skuMatches=[...compacted.matchAll(/\b\d{8,14}\b/g)];
   const sourceSku=(skuMatches.find(match=>match[0].length===13)||skuMatches[0])?.[0]||'';
-  const numbers=[...raw.matchAll(/(?:^|\s)(\d{1,5})(?=\s|$)/g)].map(match=>({value:match[1],index:match.index||0}));
+  const numbers=[...compacted.matchAll(/(?:^|\s)(\d{1,5})(?=\s|$)/g)].map(match=>({value:match[1],index:match.index||0}));
   const qtyCandidate=numbers.filter(item=>item.value!==sourceSku&&!/^20\d{2}(?:0?\d){2}$/.test(item.value)).at(-1);
   const requestedQty=parseImportQty(qtyCandidate?.value);
-  if(!requestedQty)return null;
-  let sourceName=raw;
+  let sourceName=compacted;
   if(sourceSku)sourceName=sourceName.replace(sourceSku,'');
   if(qtyCandidate)sourceName=sourceName.slice(0,qtyCandidate.index).trim();
   sourceName=sourceName.replace(/^[\s:：,，./\\-]+|[\s:：,，./\\-]+$/g,'').replace(/^(?:品名|商品名稱)\s*/,'').trim();
-  if(!sourceName||/^[\d\s.,-]+$/.test(sourceName))return null;
-  return {...context,sourceSku:normalizeImportSku(sourceSku),sourceName,requestedQty};
+  if(!sourceName||/^[\d\s.,-]+$/.test(sourceName)||(!sourceSku&&sourceName.length<2))return null;
+  return {...context,sourceSku:normalizeImportSku(sourceSku),sourceName,requestedQty,quantityMissing:!requestedQty};
 }
 async function parseRestockJpeg(buffer,filename){
   if(!globalThis.Tesseract)throw new Error('JPEG OCR 元件尚未載入，請重新整理後再試');
@@ -1678,7 +1679,7 @@ async function parseRestockJpeg(buffer,filename){
   });
   const context={branch:detectedBranch||'未辨識分店',sourceOrderNo,deliveryDate,channelCode:detectedChannel};
   const rows=lines.map(line=>parseOcrRestockRow(line,context)).filter(Boolean);
-  if(!rows.length)throw new Error('JPEG OCR 找不到商品名稱與叫貨數量，請使用清晰且正面拍攝的補貨單');
+  if(!rows.length)throw new Error('JPEG OCR 找不到商品名稱或條碼，請使用清晰且正面拍攝的補貨單');
   return {format:'jpeg',channelCode:detectedChannel,sourceOrderNo,deliveryDate,rows,sourceGroups:[{pageNo:1,branch:context.branch,channelCode:detectedChannel,sourceOrderNo,deliveryDate}],ocr:true};
 }
 function parseTsutayaRestockWorkbook(buffer,filename){
@@ -1699,7 +1700,7 @@ function parseTsutayaRestockWorkbook(buffer,filename){
     for(let r=headerIndex+1;r<matrix.length;r++){
       const row=matrix[r]||[],sku=normalizeImportSku(row[skuIndex]),name=String(row[nameIndex]??'').trim(),qty=parseImportQty(row[qtyIndex]);
       if(!sku&&!name&&!qty)continue;
-      if(!sku||!qty)continue;
+      if(!sku&&!name||!qty)continue;
       rows.push({branch:branch||'未辨識分店',sourceSku:sku,sourceName:name,requestedQty:qty,sourceOrderNo:sourceOrderNo||sheetName||filename.replace(/\.[^.]+$/,''),deliveryDate,sheetName,channelCode});
     }
   });
@@ -1710,17 +1711,29 @@ function resolveRestockRows(parsed){
   const manualChannel=restockImportState.channelCode||'';
   const productBySku=new Map();products.forEach(product=>{[product.barcode,product.sku,product.id].map(normalizeImportSku).filter(Boolean).forEach(sku=>productBySku.set(sku,product));});
   const normalizeName=value=>normalizeImportText(value).replace(/[「」『』【】()（）\[\]{}<>〈〉《》、，。．・:：;；/\\_\-—–]/g,'');
-  const nameKeywords=value=>normalizeName(value).match(/[a-z0-9]+|[\u3400-\u9fff]{2,}/gi)||[];
+  function nameKeywords(value){
+    const normalized=normalizeName(value),tokens=[];
+    for(const chunk of normalized.match(/[a-z0-9]+|[\u3400-\u9fff]+/gi)||[]){
+      if(/^[a-z0-9]+$/i.test(chunk)){tokens.push(chunk);continue;}
+      tokens.push(chunk);
+      for(let size=2;size<=Math.min(4,chunk.length);size++)for(let index=0;index<=chunk.length-size;index++)tokens.push(chunk.slice(index,index+size));
+    }
+    return [...new Set(tokens)];
+  }
+  function longestCommonSubstringLength(a,b){
+    let best=0,previous=new Array(b.length+1).fill(0);
+    for(let i=1;i<=a.length;i++){const current=new Array(b.length+1).fill(0);for(let j=1;j<=b.length;j++){if(a[i-1]===b[j-1]){current[j]=previous[j-1]+1;if(current[j]>best)best=current[j];}}previous=current;}
+    return best;
+  }
   function matchProductByNameKeyword(sourceName){
     const source=normalizeName(sourceName);if(!source)return {product:null,reason:'補貨檔沒有商品名稱'};
     const exact=products.filter(product=>{const name=normalizeName(product.name||'');return name&&(source===name||source.includes(name)||name.includes(source));});
     if(exact.length===1)return {product:exact[0],reason:'以中文商品名稱比對'};
     if(exact.length>1)return {product:null,reason:'中文商品名稱對應多筆商品，無法安全判定'};
-    const keys=nameKeywords(source),scored=products.map(product=>{const name=normalizeName(product.name||'');const productKeys=nameKeywords(name);const overlap=keys.filter(key=>productKeys.includes(key));return {product,score:overlap.length,overlap};}).filter(item=>item.score>0).sort((a,b)=>b.score-a.score);
+    const keys=nameKeywords(source),scored=products.map(product=>{const name=normalizeName(product.name||'');const productKeys=nameKeywords(name);const overlap=keys.filter(key=>productKeys.includes(key)&&key.length>=2);const common=longestCommonSubstringLength(source,name);return {product,score:Math.max(common,overlap.reduce((sum,key)=>sum+Math.min(key.length,4),0)),overlap,common};}).filter(item=>item.score>=5).sort((a,b)=>b.score-a.score);
     if(!scored.length)return {product:null,reason:'找不到完全相符的商品 SKU／條碼，也找不到中文名稱關鍵字'};
     const best=scored[0],second=scored[1];
-    if(best.score>=2&&( !second||best.score>second.score))return {product:best.product,reason:`以中文商品名稱關鍵字比對（${best.overlap.join('、')}）`};
-    if(best.overlap.some(key=>key.length>=3)&&(!second||best.score>second.score))return {product:best.product,reason:`以中文商品名稱關鍵字比對（${best.overlap.join('、')}）`};
+    if(!second||best.score>second.score)return {product:best.product,reason:`以中文商品名稱關鍵字比對（${best.overlap.slice(-4).join('、')||'相似名稱'}）`};
     return {product:null,reason:'中文商品名稱關鍵字對應不唯一，請手動建立對照'};
   }
   const saved=JSON.parse(localStorage.getItem('sl_restock_mappings')||'{}');const available=Object.fromEntries(products.map(product=>[String(product.id),Math.max(0,Number(product.stock??0))]));const anomalies=[];const mappingByChannel={};
@@ -1735,6 +1748,7 @@ function resolveRestockRows(parsed){
     if(!selectedChannel){anomalies.push({...row,reason:'無法辨識通路，請手動選擇通路'});return;}
     if(!String(row.sourceOrderNo||'').trim()){anomalies.push({...row,reason:'找不到原始採購單號，為避免重複下單不可建立'});return;}
     if(!product){anomalies.push({...row,reason:matchReason||'找不到商品代碼或中文名稱關鍵字，未自行猜測'});return;}
+    if(Number(row.requestedQty||0)<=0){anomalies.push({...row,productId:product.id,reason:'找不到叫貨數量，未建立訂單'});return;}
     const channel=(settings.channels||[]).find(item=>String(item.code||'').toUpperCase()===String(selectedChannel).toUpperCase());
     const channelPrice=product.channel_prices?.[channel?.name||''];
     const hidden=channelPrice?.hidden===true;
