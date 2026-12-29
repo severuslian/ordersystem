@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <meta name="application-name" content="SEVERUS LIAN Order System">
@@ -477,9 +478,9 @@ img,canvas,video{max-width:100%;}
       <div class="content">
         <div class="settings-section">
           <div class="settings-title">上傳誠品／蔦屋補貨檔案</div>
-          <div class="order-edit-note">誠品支援 PDF 進貨單；蔦屋支援 Excel 雙週寄售報表。系統只讀取叫貨／訂單數量，不會使用銷售數量或庫存欄位。無法明確辨識的通路、分店、商品或數量會標示異常，不能直接建立訂單。</div>
+          <div class="order-edit-note">誠品支援 PDF／JPEG 進貨單；蔦屋支援 Excel 雙週寄售報表。JPEG 會先以 OCR 讀取文字。系統只讀取叫貨／訂單數量，不會使用銷售數量或庫存欄位。沒有對應商品代碼時，才會以中文商品名稱關鍵字比對；無法明確辨識的通路、分店、商品或數量會標示異常，不能直接建立訂單。</div>
           <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
-            <div class="form-group" style="min-width:260px;flex:1;"><label class="form-label">補貨檔案</label><input class="form-input" type="file" id="restock-file" accept=".pdf,.xlsx,.xls" onchange="inspectRestockFile(this.files?.[0])"></div>
+            <div class="form-group" style="min-width:260px;flex:1;"><label class="form-label">補貨檔案</label><input class="form-input" type="file" id="restock-file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,image/jpeg" onchange="inspectRestockFile(this.files?.[0])"></div>
             <div class="form-group" style="min-width:180px;"><label class="form-label">辨識通路</label><select class="form-select" id="restock-channel" onchange="renderRestockPreview()"><option value="">自動辨識</option></select></div>
             <button class="btn btn-primary" id="restock-parse-btn" onclick="parseRestockFile()" disabled>解析檔案</button>
           </div>
@@ -1579,7 +1580,7 @@ async function inspectRestockFile(file){
   resetRestockImport(false);
   if(!file)return;
   restockImportState.file=file;
-  restockImportState.format=/\.pdf$/i.test(file.name)?'pdf':/\.(xlsx|xls)$/i.test(file.name)?'xlsx':'';
+  restockImportState.format=/\.pdf$/i.test(file.name)?'pdf':/\.(xlsx|xls)$/i.test(file.name)?'xlsx':/\.(jpe?g)$/i.test(file.name)||file.type==='image/jpeg'?'jpeg':'';
   restockImportState.channelCode=detectRestockChannel(file.name,restockImportState.format);
   populateRestockChannels();
   const select=document.getElementById('restock-channel');if(select)select.value=restockImportState.channelCode;
@@ -1600,7 +1601,7 @@ async function parseRestockFile(){
   const button=document.getElementById('restock-parse-btn');if(button){button.disabled=true;button.textContent='解析中…';}
   try{
     const channelSelect=document.getElementById('restock-channel');restockImportState.channelCode=String(channelSelect?.value||restockImportState.channelCode||'').trim();
-    restockImportState.parsed=restockImportState.format==='pdf'?await parseEsliteRestockPdf(restockImportState.arrayBuffer,file.name):parseTsutayaRestockWorkbook(restockImportState.arrayBuffer,file.name);
+    restockImportState.parsed=restockImportState.format==='pdf'?await parseEsliteRestockPdf(restockImportState.arrayBuffer,file.name):restockImportState.format==='jpeg'?await parseRestockJpeg(restockImportState.arrayBuffer,file.name):parseTsutayaRestockWorkbook(restockImportState.arrayBuffer,file.name);
     if(restockImportState.channelCode)restockImportState.parsed.channelCode=restockImportState.channelCode;
     resolveRestockRows(restockImportState.parsed);
     renderRestockPreview();
@@ -1644,6 +1645,42 @@ async function parseEsliteRestockPdf(buffer,filename){
   if(!rows.length)throw new Error('找不到誠品商品條碼與數量欄位');
   return {format:'pdf',channelCode:groups.length===1?groups[0].channelCode:'',sourceOrderNo:groups.length===1?groups[0].sourceOrderNo:'',deliveryDate:groups.length===1?groups[0].deliveryDate:'',rows,sourceGroups:groups.map(group=>({pageNo:group.pageNo,branch:group.branch,channelCode:group.channelCode,sourceOrderNo:group.sourceOrderNo,deliveryDate:group.deliveryDate}))};
 }
+function ocrRestockLines(text){
+  return String(text||'').split(/\r?\n/).map(line=>line.replace(/[|｜]+/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+}
+function parseOcrRestockRow(line,context){
+  const raw=String(line||'').trim();
+  if(!raw||/商品名稱|商品代號|貨號|叫貨數量|訂單數量|銷售|庫存|合計|總計/i.test(raw))return null;
+  const skuMatches=[...raw.matchAll(/\b\d{8,14}\b/g)];
+  const sourceSku=(skuMatches.find(match=>match[0].length===13)||skuMatches[0])?.[0]||'';
+  const numbers=[...raw.matchAll(/(?:^|\s)(\d{1,5})(?=\s|$)/g)].map(match=>({value:match[1],index:match.index||0}));
+  const qtyCandidate=numbers.filter(item=>item.value!==sourceSku&&!/^20\d{2}(?:0?\d){2}$/.test(item.value)).at(-1);
+  const requestedQty=parseImportQty(qtyCandidate?.value);
+  if(!requestedQty)return null;
+  let sourceName=raw;
+  if(sourceSku)sourceName=sourceName.replace(sourceSku,'');
+  if(qtyCandidate)sourceName=sourceName.slice(0,qtyCandidate.index).trim();
+  sourceName=sourceName.replace(/^[\s:：,，./\\-]+|[\s:：,，./\\-]+$/g,'').replace(/^(?:品名|商品名稱)\s*/,'').trim();
+  if(!sourceName||/^[\d\s.,-]+$/.test(sourceName))return null;
+  return {...context,sourceSku:normalizeImportSku(sourceSku),sourceName,requestedQty};
+}
+async function parseRestockJpeg(buffer,filename){
+  if(!globalThis.Tesseract)throw new Error('JPEG OCR 元件尚未載入，請重新整理後再試');
+  const status=document.getElementById('restock-file-status');if(status)status.textContent='JPEG OCR 讀取中，圖片較大時可能需要幾秒…';
+  const result=await Tesseract.recognize(new Uint8Array(buffer),'eng+chi_tra',{logger:message=>{if(status&&message.status==='recognizing text'&&Number.isFinite(message.progress))status.textContent=`JPEG OCR 讀取中 ${Math.round(message.progress*100)}%…`;}});
+  const lines=ocrRestockLines(result?.data?.text),branch=inferBranchFromFilename(filename),channelCode=detectRestockChannel(filename,'jpeg');
+  let sourceOrderNo='',deliveryDate='',detectedBranch=branch,detectedChannel=channelCode;
+  lines.forEach(line=>{
+    const order=line.match(/(?:採購單號|採購單|訂單編號|PO|Order)\s*[:：#]?\s*([A-Za-z0-9-]+)/i);if(order)sourceOrderNo=order[1];
+    const date=line.match(/(?:應交貨日期|交貨日期|日期|Date)\s*[:：]?\s*([0-9]{4}[\/.-][0-9]{1,2}[\/.-][0-9]{1,2})/i);if(date)deliveryDate=date[1].replace(/[.-]/g,'/');
+    const point=line.match(/(?:送貨點|分店|門市|店別|Branch)\s*[:：]?\s*(.+)$/i);if(point){detectedBranch=point[1].trim();const c=detectRestockChannelFromText(`誠品生活 ${detectedBranch}`);if(c)detectedChannel=c;}
+    const c=detectRestockChannelFromText(line);if(c)detectedChannel=c;
+  });
+  const context={branch:detectedBranch||'未辨識分店',sourceOrderNo,deliveryDate,channelCode:detectedChannel};
+  const rows=lines.map(line=>parseOcrRestockRow(line,context)).filter(Boolean);
+  if(!rows.length)throw new Error('JPEG OCR 找不到商品名稱與叫貨數量，請使用清晰且正面拍攝的補貨單');
+  return {format:'jpeg',channelCode:detectedChannel,sourceOrderNo,deliveryDate,rows,sourceGroups:[{pageNo:1,branch:context.branch,channelCode:detectedChannel,sourceOrderNo,deliveryDate}],ocr:true};
+}
 function parseTsutayaRestockWorkbook(buffer,filename){
   if(!globalThis.XLSX)throw new Error('Excel 解析元件尚未載入，請重新整理後再試');
   const workbook=XLSX.read(buffer,{type:'array',cellDates:true}),rows=[];let sourceOrderNo='',deliveryDate='',branch=inferBranchFromFilename(filename),channelCode=detectRestockChannel(filename,'xlsx');
@@ -1671,15 +1708,33 @@ function parseTsutayaRestockWorkbook(buffer,filename){
 }
 function resolveRestockRows(parsed){
   const manualChannel=restockImportState.channelCode||'';
-  const productBySku=new Map();products.forEach(product=>{const sku=normalizeImportSku(product.barcode||product.sku||product.id);if(sku)productBySku.set(sku,product);});
+  const productBySku=new Map();products.forEach(product=>{[product.barcode,product.sku,product.id].map(normalizeImportSku).filter(Boolean).forEach(sku=>productBySku.set(sku,product));});
+  const normalizeName=value=>normalizeImportText(value).replace(/[「」『』【】()（）\[\]{}<>〈〉《》、，。．・:：;；/\\_\-—–]/g,'');
+  const nameKeywords=value=>normalizeName(value).match(/[a-z0-9]+|[\u3400-\u9fff]{2,}/gi)||[];
+  function matchProductByNameKeyword(sourceName){
+    const source=normalizeName(sourceName);if(!source)return {product:null,reason:'補貨檔沒有商品名稱'};
+    const exact=products.filter(product=>{const name=normalizeName(product.name||'');return name&&(source===name||source.includes(name)||name.includes(source));});
+    if(exact.length===1)return {product:exact[0],reason:'以中文商品名稱比對'};
+    if(exact.length>1)return {product:null,reason:'中文商品名稱對應多筆商品，無法安全判定'};
+    const keys=nameKeywords(source),scored=products.map(product=>{const name=normalizeName(product.name||'');const productKeys=nameKeywords(name);const overlap=keys.filter(key=>productKeys.includes(key));return {product,score:overlap.length,overlap};}).filter(item=>item.score>0).sort((a,b)=>b.score-a.score);
+    if(!scored.length)return {product:null,reason:'找不到完全相符的商品 SKU／條碼，也找不到中文名稱關鍵字'};
+    const best=scored[0],second=scored[1];
+    if(best.score>=2&&( !second||best.score>second.score))return {product:best.product,reason:`以中文商品名稱關鍵字比對（${best.overlap.join('、')}）`};
+    if(best.overlap.some(key=>key.length>=3)&&(!second||best.score>second.score))return {product:best.product,reason:`以中文商品名稱關鍵字比對（${best.overlap.join('、')}）`};
+    return {product:null,reason:'中文商品名稱關鍵字對應不唯一，請手動建立對照'};
+  }
   const saved=JSON.parse(localStorage.getItem('sl_restock_mappings')||'{}');const available=Object.fromEntries(products.map(product=>[String(product.id),Math.max(0,Number(product.stock??0))]));const anomalies=[];const mappingByChannel={};
   const groups={};
   parsed.rows.forEach(row=>{
     const selectedChannel=manualChannel||row.channelCode||parsed.channelCode||'';
     const mapping=mappingByChannel[selectedChannel]??(mappingByChannel[selectedChannel]=saved[selectedChannel]||{});
-    const mappedId=mapping[row.sourceSku],product=productBySku.get(row.sourceSku)||products.find(item=>String(item.id)===String(mappedId));
+    const mappedId=row.sourceSku?mapping[row.sourceSku]:'';
+    let product=productBySku.get(row.sourceSku)||products.find(item=>String(item.id)===String(mappedId));
+    let matchReason='';
+    if(!product){const matched=matchProductByNameKeyword(row.sourceName);product=matched.product;matchReason=matched.reason;}
     if(!selectedChannel){anomalies.push({...row,reason:'無法辨識通路，請手動選擇通路'});return;}
-    if(!product){anomalies.push({...row,reason:'找不到完全相符的商品 SKU／條碼，未自行猜測'});return;}
+    if(!String(row.sourceOrderNo||'').trim()){anomalies.push({...row,reason:'找不到原始採購單號，為避免重複下單不可建立'});return;}
+    if(!product){anomalies.push({...row,reason:matchReason||'找不到商品代碼或中文名稱關鍵字，未自行猜測'});return;}
     const channel=(settings.channels||[]).find(item=>String(item.code||'').toUpperCase()===String(selectedChannel).toUpperCase());
     const channelPrice=product.channel_prices?.[channel?.name||''];
     const hidden=channelPrice?.hidden===true;
@@ -1689,7 +1744,7 @@ function resolveRestockRows(parsed){
     const existing=group.items.find(item=>String(item.productId)===String(product.id));if(existing){existing.requestedQty+=requested;existing.suppliedQty+=supplied;existing.shortageQty+=shortage;}else group.items.push({productId:String(product.id),sourceSku:row.sourceSku,sourceName:row.sourceName,productName:product.name||product.nameEn||'',requestedQty:requested,suppliedQty:supplied,shortageQty:shortage,hidden,stockAtImport:Number(product.stock??0)});
     if(hidden)anomalies.push({...row,productId:product.id,reason:'商品在此通路已設定為隱藏，不下單'});
     else if(shortage>0)anomalies.push({...row,productId:product.id,reason:`庫存不足，最多供應 ${supplied} 件`});
-    mapping[row.sourceSku]=String(product.id);
+    if(row.sourceSku)mapping[row.sourceSku]=String(product.id);
   });
   parsed.groups=Object.values(groups).map(group=>({...group,items:group.items.filter(item=>item.suppliedQty>0)}));parsed.anomalies=anomalies;parsed.mapping=mappingByChannel;restockImportState.mappings=Object.assign({},...Object.entries(mappingByChannel).map(([channel,mapping])=>Object.fromEntries(Object.entries(mapping).map(([externalSku,productId])=>[`${channel}::${externalSku}`,productId]))));
   localStorage.setItem('sl_restock_mappings',JSON.stringify({...saved,...mappingByChannel}));
@@ -1709,7 +1764,7 @@ function renderRestockPreview(){
   const messages=[];if(parsed.duplicates?.length)messages.push(...parsed.duplicates.map(record=>`${record.channel_code}／PO ${record.source_order_no} 已有匯入訂單（${record.status==='created'?'已建立':'已記錄'}），本次略過`));if(parsed.anomalies?.length)messages.push(...parsed.anomalies.map(item=>`${item.sourceSku||item.sourceName||'資料列'}：${item.reason}`));
   document.getElementById('restock-anomalies').innerHTML=messages.length?`<div style="padding:11px 13px;border-radius:var(--rs);background:var(--err-bg);color:var(--err);font-size:12px;line-height:1.7;"><strong>異常／提醒</strong><br>${messages.map(x).join('<br>')}</div>`:'<div style="padding:11px 13px;border-radius:var(--rs);background:var(--ok-bg);color:var(--ok);font-size:12px;">✅ 商品、通路與庫存檢查完成，可以建立訂單。</div>';
   const newGroups=(parsed.groups||[]).filter(group=>!duplicateKeys.has(`${group.channelCode||''}::${group.sourceOrderNo||''}`));
-  const create=document.getElementById('restock-create-btn');create.disabled=!newGroups.some(group=>group.items?.length)||Boolean(parsed.anomalies?.some(item=>!item.productId||item.reason.includes('隱藏')));
+  const create=document.getElementById('restock-create-btn');create.disabled=!newGroups.some(group=>group.items?.length)||Boolean(parsed.anomalies?.some(item=>!item.productId||item.reason.includes('隱藏')||item.reason.includes('採購單號')));
 }
 async function createRestockOrders(){
   const parsed=restockImportState.parsed;if(!parsed||!supplierAccessToken)return;
