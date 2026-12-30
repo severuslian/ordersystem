@@ -1649,6 +1649,14 @@ async function parseEsliteRestockPdf(buffer,filename){
 function ocrRestockLines(text){
   return String(text||'').split(/\r?\n/).map(line=>line.replace(/[|｜]+/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
 }
+async function ensureRestockOcr(){
+  if(globalThis.Tesseract)return globalThis.Tesseract;
+  const sources=['https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','https://unpkg.com/tesseract.js@5/dist/tesseract.min.js'];
+  for(const src of sources){
+    try{await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});if(globalThis.Tesseract)return globalThis.Tesseract;}catch(error){console.warn('OCR 載入失敗',src,error);}
+  }
+  throw new Error('OCR 元件載入失敗，請重新整理後再試');
+}
 function parseOcrRestockRow(line,context){
   const raw=String(line||'').trim();
   if(!raw||/商品名稱|商品代號|貨號|叫貨數量|訂單數量|銷售|庫存|合計|總計/i.test(raw))return null;
@@ -1666,9 +1674,11 @@ function parseOcrRestockRow(line,context){
   return {...context,sourceSku:normalizeImportSku(sourceSku),sourceName,requestedQty,quantityMissing:!requestedQty};
 }
 async function parseRestockJpeg(buffer,filename){
-  if(!globalThis.Tesseract)throw new Error('JPEG OCR 元件尚未載入，請重新整理後再試');
-  const status=document.getElementById('restock-file-status');if(status)status.textContent='JPEG OCR 讀取中，圖片較大時可能需要幾秒…';
-  const result=await Tesseract.recognize(new Uint8Array(buffer),'eng+chi_tra',{logger:message=>{if(status&&message.status==='recognizing text'&&Number.isFinite(message.progress))status.textContent=`JPEG OCR 讀取中 ${Math.round(message.progress*100)}%…`;}});
+  const OCR=await ensureRestockOcr();
+  const status=document.getElementById('restock-file-status');if(status)status.textContent='圖片 OCR 讀取中（PNG／JPEG），圖片較大時可能需要幾秒…';
+  const blob=new Blob([buffer],{type:restockImportState.file?.type||'image/png'});let imageSource=blob;
+  try{if(globalThis.createImageBitmap){const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas'),scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();imageSource=canvas;}}catch(error){console.warn('圖片轉換失敗，改用原始圖片 OCR',error);}
+  const result=await OCR.recognize(imageSource,'eng+chi_tra',{logger:message=>{if(status&&message.status==='recognizing text'&&Number.isFinite(message.progress))status.textContent=`圖片 OCR 讀取中 ${Math.round(message.progress*100)}%…`;}});
   const lines=ocrRestockLines(result?.data?.text),branch=inferBranchFromFilename(filename),channelCode=detectRestockChannel(filename,'jpeg');
   let sourceOrderNo='',deliveryDate='',detectedBranch=branch,detectedChannel=channelCode;
   lines.forEach(line=>{
