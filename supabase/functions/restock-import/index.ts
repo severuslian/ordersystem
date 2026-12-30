@@ -38,7 +38,7 @@ Deno.serve(async req=>{
       const records=Array.isArray(body.records)?body.records: [body];
       if(!/^[a-f0-9]{64}$/.test(sourceHash)||!filename||!records.length)return J({error:"INVALID_IMPORT"},400);
       const normalized=records.map((record:any)=>({source_hash:sourceHash,source_key:String(record.sourceKey||`${record.channelCode||''}::${record.sourceOrderNo||''}`).trim(),source_filename:filename,format:body.format,channel_code:String(record.channelCode||'').trim(),source_order_no:String(record.sourceOrderNo||'').trim()||null,delivery_date:String(record.deliveryDate||'').trim()||null,status:body.status==='created'?'created':'previewed',payload:record.payload||{},order_ids:Array.isArray(record.orderIds)?record.orderIds.map(String):[]}));
-      if(normalized.some((record:any)=>!record.source_key||!record.channel_code||!record.source_order_no||!['pdf','xlsx','image'].includes(record.format)))return J({error:"INVALID_IMPORT"},400);
+      if(normalized.some((record:any)=>!record.source_key||!record.channel_code||!record.source_order_no||!['pdf','xlsx'].includes(record.format)))return J({error:"INVALID_IMPORT"},400);
       const keys=normalized.map((record:any)=>record.source_key);const {data:existing}=await sb.from("sl_restock_imports").select("id,source_key,status").in("source_key",keys);if(existing?.length)return J({error:"DUPLICATE_IMPORT",duplicates:existing},409);
       const {data:recordsSaved,error}=await sb.from("sl_restock_imports").insert(normalized).select();
       if(error)throw error;

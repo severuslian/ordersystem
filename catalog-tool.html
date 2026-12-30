@@ -9,7 +9,6 @@
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <meta name="application-name" content="SEVERUS LIAN Order System">
@@ -478,9 +477,9 @@ img,canvas,video{max-width:100%;}
       <div class="content">
         <div class="settings-section">
           <div class="settings-title">上傳誠品／蔦屋補貨檔案</div>
-          <div class="order-edit-note">誠品支援 PDF／JPEG／PNG 進貨單；蔦屋支援 Excel 雙週寄售報表。手機相簿轉成 PNG 時也會先以 OCR 讀取文字。系統只讀取叫貨／訂單數量，不會使用銷售數量或庫存欄位。沒有對應商品代碼時，才會以中文商品名稱關鍵字比對；無法明確辨識的通路、分店、商品或數量會標示異常，不能直接建立訂單。</div>
+          <div class="order-edit-note">誠品支援 PDF 進貨單；蔦屋支援 Excel 雙週寄售報表。系統只讀取叫貨／訂單數量，不會使用銷售數量或庫存欄位。沒有對應商品代碼時，會依序比對中文與英文商品名稱；仍無法明確辨識時，可在異常區手動選取現有商品。</div>
           <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
-            <div class="form-group" style="min-width:260px;flex:1;"><label class="form-label">補貨檔案</label><input class="form-input" type="file" id="restock-file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.heic,.heif,image/*" onchange="inspectRestockFile(this.files?.[0])"></div>
+            <div class="form-group" style="min-width:260px;flex:1;"><label class="form-label">補貨檔案</label><input class="form-input" type="file" id="restock-file" accept=".pdf,.xlsx,.xls" onchange="inspectRestockFile(this.files?.[0])"></div>
             <div class="form-group" style="min-width:180px;"><label class="form-label">辨識通路</label><select class="form-select" id="restock-channel" onchange="renderRestockPreview()"><option value="">自動辨識</option></select></div>
             <button class="btn btn-primary" id="restock-parse-btn" onclick="parseRestockFile()" disabled>解析檔案</button>
           </div>
@@ -1581,7 +1580,7 @@ async function inspectRestockFile(file){
   resetRestockImport(false);
   if(!file)return;
   restockImportState.file=file;
-  restockImportState.format=/\.pdf$/i.test(file.name)?'pdf':/\.(xlsx|xls)$/i.test(file.name)?'xlsx':/^image\//i.test(file.type)||/\.(jpe?g|png|heic|heif)$/i.test(file.name)?'image':'';
+  restockImportState.format=/\.pdf$/i.test(file.name)?'pdf':/\.(xlsx|xls)$/i.test(file.name)?'xlsx':'';
   restockImportState.channelCode=detectRestockChannel(file.name,restockImportState.format);
   populateRestockChannels();
   const select=document.getElementById('restock-channel');if(select)select.value=restockImportState.channelCode;
@@ -1602,7 +1601,7 @@ async function parseRestockFile(){
   const button=document.getElementById('restock-parse-btn');if(button){button.disabled=true;button.textContent='解析中…';}
   try{
     const channelSelect=document.getElementById('restock-channel');restockImportState.channelCode=String(channelSelect?.value||restockImportState.channelCode||'').trim();
-    restockImportState.parsed=restockImportState.format==='pdf'?await parseEsliteRestockPdf(restockImportState.arrayBuffer,file.name):restockImportState.format==='image'?await parseRestockJpeg(restockImportState.arrayBuffer,file.name):parseTsutayaRestockWorkbook(restockImportState.arrayBuffer,file.name);
+    restockImportState.parsed=restockImportState.format==='pdf'?await parseEsliteRestockPdf(restockImportState.arrayBuffer,file.name):parseTsutayaRestockWorkbook(restockImportState.arrayBuffer,file.name);
     if(restockImportState.channelCode)restockImportState.parsed.channelCode=restockImportState.channelCode;
     resolveRestockRows(restockImportState.parsed);
     renderRestockPreview();
@@ -1645,52 +1644,6 @@ async function parseEsliteRestockPdf(buffer,filename){
   const rows=groups.flatMap(group=>group.rows.map(row=>({...row,channelCode:group.channelCode,sourceOrderNo:group.sourceOrderNo,deliveryDate:group.deliveryDate,branch:group.branch})));
   if(!rows.length)throw new Error('找不到誠品商品條碼與數量欄位');
   return {format:'pdf',channelCode:groups.length===1?groups[0].channelCode:'',sourceOrderNo:groups.length===1?groups[0].sourceOrderNo:'',deliveryDate:groups.length===1?groups[0].deliveryDate:'',rows,sourceGroups:groups.map(group=>({pageNo:group.pageNo,branch:group.branch,channelCode:group.channelCode,sourceOrderNo:group.sourceOrderNo,deliveryDate:group.deliveryDate}))};
-}
-function ocrRestockLines(text){
-  return String(text||'').split(/\r?\n/).map(line=>line.replace(/[|｜]+/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
-}
-async function ensureRestockOcr(){
-  if(globalThis.Tesseract)return globalThis.Tesseract;
-  const sources=['https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','https://unpkg.com/tesseract.js@5/dist/tesseract.min.js'];
-  for(const src of sources){
-    try{await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});if(globalThis.Tesseract)return globalThis.Tesseract;}catch(error){console.warn('OCR 載入失敗',src,error);}
-  }
-  throw new Error('OCR 元件載入失敗，請重新整理後再試');
-}
-function parseOcrRestockRow(line,context){
-  const raw=String(line||'').trim();
-  if(!raw||/商品名稱|商品代號|貨號|叫貨數量|訂單數量|銷售|庫存|合計|總計/i.test(raw))return null;
-  const compacted=raw.replace(/(?:\d\s+){7,}\d/g,match=>match.replace(/\s+/g,''));
-  const skuMatches=[...compacted.matchAll(/\b\d{8,14}\b/g)];
-  const sourceSku=(skuMatches.find(match=>match[0].length===13)||skuMatches[0])?.[0]||'';
-  const numbers=[...compacted.matchAll(/(?:^|\s)(\d{1,5})(?=\s|$)/g)].map(match=>({value:match[1],index:match.index||0}));
-  const qtyCandidate=numbers.filter(item=>item.value!==sourceSku&&!/^20\d{2}(?:0?\d){2}$/.test(item.value)).at(-1);
-  const requestedQty=parseImportQty(qtyCandidate?.value);
-  let sourceName=compacted;
-  if(sourceSku)sourceName=sourceName.replace(sourceSku,'');
-  if(qtyCandidate)sourceName=sourceName.slice(0,qtyCandidate.index).trim();
-  sourceName=sourceName.replace(/^[\s:：,，./\\-]+|[\s:：,，./\\-]+$/g,'').replace(/^(?:品名|商品名稱)\s*/,'').trim();
-  if(!sourceName||/^[\d\s.,-]+$/.test(sourceName)||(!sourceSku&&sourceName.length<2))return null;
-  return {...context,sourceSku:normalizeImportSku(sourceSku),sourceName,requestedQty,quantityMissing:!requestedQty};
-}
-async function parseRestockJpeg(buffer,filename){
-  const OCR=await ensureRestockOcr();
-  const status=document.getElementById('restock-file-status');if(status)status.textContent='圖片 OCR 讀取中（PNG／JPEG），圖片較大時可能需要幾秒…';
-  const blob=new Blob([buffer],{type:restockImportState.file?.type||'image/png'});let imageSource=blob;
-  try{if(globalThis.createImageBitmap){const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas'),scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();imageSource=canvas;}}catch(error){console.warn('圖片轉換失敗，改用原始圖片 OCR',error);}
-  const result=await OCR.recognize(imageSource,'eng+chi_tra',{logger:message=>{if(status&&message.status==='recognizing text'&&Number.isFinite(message.progress))status.textContent=`圖片 OCR 讀取中 ${Math.round(message.progress*100)}%…`;}});
-  const lines=ocrRestockLines(result?.data?.text),branch=inferBranchFromFilename(filename),channelCode=detectRestockChannel(filename,'jpeg');
-  let sourceOrderNo='',deliveryDate='',detectedBranch=branch,detectedChannel=channelCode;
-  lines.forEach(line=>{
-    const order=line.match(/(?:採購單號|採購單|訂單編號|PO|Order)\s*[:：#]?\s*([A-Za-z0-9-]+)/i);if(order)sourceOrderNo=order[1];
-    const date=line.match(/(?:應交貨日期|交貨日期|日期|Date)\s*[:：]?\s*([0-9]{4}[\/.-][0-9]{1,2}[\/.-][0-9]{1,2})/i);if(date)deliveryDate=date[1].replace(/[.-]/g,'/');
-    const point=line.match(/(?:送貨點|分店|門市|店別|Branch)\s*[:：]?\s*(.+)$/i);if(point){detectedBranch=point[1].trim();const c=detectRestockChannelFromText(`誠品生活 ${detectedBranch}`);if(c)detectedChannel=c;}
-    const c=detectRestockChannelFromText(line);if(c)detectedChannel=c;
-  });
-  const context={branch:detectedBranch||'未辨識分店',sourceOrderNo,deliveryDate,channelCode:detectedChannel};
-  const rows=lines.map(line=>parseOcrRestockRow(line,context)).filter(Boolean);
-  if(!rows.length)throw new Error('JPEG OCR 找不到商品名稱或條碼，請使用清晰且正面拍攝的補貨單');
-  return {format:'image',channelCode:detectedChannel,sourceOrderNo,deliveryDate,rows,sourceGroups:[{pageNo:1,branch:context.branch,channelCode:detectedChannel,sourceOrderNo,deliveryDate}],ocr:true};
 }
 function parseTsutayaRestockWorkbook(buffer,filename){
   if(!globalThis.XLSX)throw new Error('Excel 解析元件尚未載入，請重新整理後再試');
@@ -1761,7 +1714,8 @@ function resolveRestockRows(parsed){
     const selectedChannel=manualChannel||row.channelCode||parsed.channelCode||'';
     const mapping=mappingByChannel[selectedChannel]??(mappingByChannel[selectedChannel]=saved[selectedChannel]||{});
     const mappedId=row.sourceSku?mapping[row.sourceSku]:'';
-    let product=productBySku.get(row.sourceSku)||products.find(item=>String(item.id)===String(mappedId));
+    const manualId=parsed.manualMatches?.[currentRowKey]||'';
+    let product=manualId?products.find(item=>String(item.id)===String(manualId)):productBySku.get(row.sourceSku)||products.find(item=>String(item.id)===String(mappedId));
     let matchReason='';
     if(!product){const matched=matchProductByNameKeyword(row.sourceName);product=matched.product;matchReason=matched.reason;}
     if(!selectedChannel){anomalies.push({...row,reason:'無法辨識通路，請手動選擇通路'});return;}
@@ -1779,7 +1733,7 @@ function resolveRestockRows(parsed){
     else if(shortage>0)anomalies.push({...row,rowKey:currentRowKey,productId:product.id,reason:`庫存不足，最多供應 ${supplied} 件`});
     if(row.sourceSku)mapping[row.sourceSku]=String(product.id);
   });
-  parsed.groups=Object.values(groups).map(group=>({...group,items:group.items.filter(item=>item.suppliedQty>0)}));parsed.anomalies=anomalies;parsed.mapping=mappingByChannel;parsed.excludedRows=[...excludedRows];restockImportState.mappings=Object.assign({},...Object.entries(mappingByChannel).map(([channel,mapping])=>Object.fromEntries(Object.entries(mapping).map(([externalSku,productId])=>[`${channel}::${externalSku}`,productId]))));
+  parsed.groups=Object.values(groups).map(group=>({...group,items:group.items.filter(item=>item.suppliedQty>0)}));parsed.anomalies=anomalies;parsed.mapping=mappingByChannel;parsed.excludedRows=[...excludedRows];parsed.manualMatches=parsed.manualMatches||{};restockImportState.mappings=Object.assign({},...Object.entries(mappingByChannel).map(([channel,mapping])=>Object.fromEntries(Object.entries(mapping).map(([externalSku,productId])=>[`${channel}::${externalSku}`,productId]))));
   localStorage.setItem('sl_restock_mappings',JSON.stringify({...saved,...mappingByChannel}));
 }
 async function checkRestockDuplicate(){
@@ -1787,6 +1741,12 @@ async function checkRestockDuplicate(){
   const sourceKeys=[...new Set((restockImportState.parsed.groups||restockImportState.parsed.sourceGroups||[]).map(group=>`${group.channelCode||''}::${group.sourceOrderNo||''}`).filter(key=>!key.startsWith('::')))]
     .concat(restockImportState.parsed.rows?.map(row=>`${row.channelCode||''}::${row.sourceOrderNo||''}`).filter(key=>!key.startsWith('::'))||[]);
   try{const {data}=await sbClient.functions.invoke('restock-import',{body:{action:'check',accessToken:supplierAccessToken,sourceHash:restockImportState.sourceHash,sourceKeys:[...new Set(sourceKeys)]}});restockImportState.parsed.duplicates=data?.duplicates||[];restockImportState.parsed.duplicate=restockImportState.parsed.duplicates[0]||null;renderRestockPreview();}catch(error){console.warn('Restock duplicate check failed',error);}
+}
+function chooseRestockProduct(rowKey,productId){
+  const parsed=restockImportState.parsed;if(!parsed)return;
+  parsed.manualMatches=parsed.manualMatches||{};
+  if(productId)parsed.manualMatches[String(rowKey)]=String(productId);else delete parsed.manualMatches[String(rowKey)];
+  resolveRestockRows(parsed);renderRestockPreview();
 }
 function toggleRestockExcluded(rowKey,checked){
   const parsed=restockImportState.parsed;if(!parsed)return;
@@ -1800,7 +1760,7 @@ function renderRestockPreview(){
   document.getElementById('restock-preview').innerHTML=(parsed.groups||[]).length?(parsed.groups||[]).map(group=>`<div style="margin-bottom:16px;"><div style="font-weight:600;margin-bottom:7px;">${x(group.branch)} <span class="tag">${x(group.channelCode)}</span> <span class="tag">PO：${x(group.sourceOrderNo||'未辨識')}</span></div><div style="overflow-x:auto;"><table class="fee-table"><thead><tr><th>商品</th><th>貨號</th><th>叫貨</th><th>可供</th><th>缺貨</th></tr></thead><tbody>${group.items.length?group.items.map(item=>`<tr><td>${x(item.productName||item.sourceName||'—')}</td><td>${x(item.sourceSku)}</td><td>${Number(item.requestedQty)}</td><td>${Number(item.suppliedQty)}</td><td style="color:${item.shortageQty?'var(--err)':'inherit'}">${Number(item.shortageQty)}</td></tr>`).join(''):'<tr><td colspan="5" style="color:var(--hint);text-align:center;">此分店沒有可下單品項</td></tr>'}</tbody></table></div></div>`).join(''):'<div class="empty-state"><p>沒有可建立的分店訂單</p></div>';
   const duplicateKeys=new Set((parsed.duplicates||[]).map(record=>record.source_key));
   const messages=[];if(parsed.duplicates?.length)messages.push(...parsed.duplicates.map(record=>`<div>${x(record.channel_code)}／PO ${x(record.source_order_no)} 已有匯入訂單（${record.status==='created'?'已建立':'已記錄'}），本次略過</div>`));
-  if(parsed.anomalies?.length)parsed.anomalies.forEach(item=>{const label=x(item.sourceSku||item.sourceName||'資料列'),reason=x(item.reason);const checkbox=!item.productId&&!item.excluded&&item.rowKey?` <label style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;color:var(--text);"><input type="checkbox" data-restock-exclude="${x(item.rowKey)}" onchange="toggleRestockExcluded(this.dataset.restockExclude,this.checked)">本次匯入略過</label>`:'';messages.push(`<div>${label}：${reason}${checkbox}</div>`);});
+  if(parsed.anomalies?.length)parsed.anomalies.forEach(item=>{const label=`${x(item.sourceName||'未命名商品')}（${x(item.sourceSku||'無商品號')}）`,reason=x(item.reason);let action='';if(!item.productId&&!item.excluded&&item.rowKey){const options=products.map(product=>`<option value="${x(String(product.id))}" ${String(parsed.manualMatches?.[item.rowKey]||'')===String(product.id)?'selected':''}>${x(product.name||product.nameEn||'未命名商品')}${product.nameEn&&product.nameEn!==product.name?'｜'+x(product.nameEn):''}${product.barcode?'｜'+x(product.barcode):''}</option>`).join('');action=` <select class="form-select" style="display:inline-block;width:min(330px,100%);margin:5px 0 0 8px;" onchange="chooseRestockProduct(this.dataset.restockKey,this.value)" data-restock-key="${x(item.rowKey)}"><option value="">手動選取現有商品…</option>${options}</select> <label style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;color:var(--text);"><input type="checkbox" data-restock-exclude="${x(item.rowKey)}" onchange="toggleRestockExcluded(this.dataset.restockExclude,this.checked)">本次匯入略過</label>`;}messages.push(`<div>${label}：${reason}${action}</div>`);});
   document.getElementById('restock-anomalies').innerHTML=messages.length?`<div style="padding:11px 13px;border-radius:var(--rs);background:var(--err-bg);color:var(--err);font-size:12px;line-height:1.7;"><strong>異常／提醒</strong><br>${messages.join('')}</div>`:'<div style="padding:11px 13px;border-radius:var(--rs);background:var(--ok-bg);color:var(--ok);font-size:12px;">✅ 商品、通路與庫存檢查完成，可以建立訂單。</div>';
   const newGroups=(parsed.groups||[]).filter(group=>!duplicateKeys.has(`${group.channelCode||''}::${group.sourceOrderNo||''}`));
   const create=document.getElementById('restock-create-btn');create.disabled=!newGroups.some(group=>group.items?.length)||Boolean(parsed.anomalies?.some(item=>!item.excluded&&(!item.productId||item.reason.includes('隱藏')||item.reason.includes('採購單號'))));
