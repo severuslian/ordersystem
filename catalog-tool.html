@@ -478,9 +478,9 @@ img,canvas,video{max-width:100%;}
       <div class="content">
         <div class="settings-section">
           <div class="settings-title">上傳誠品／蔦屋補貨檔案</div>
-          <div class="order-edit-note">誠品支援 PDF／JPEG 進貨單；蔦屋支援 Excel 雙週寄售報表。JPEG 會先以 OCR 讀取文字。系統只讀取叫貨／訂單數量，不會使用銷售數量或庫存欄位。沒有對應商品代碼時，才會以中文商品名稱關鍵字比對；無法明確辨識的通路、分店、商品或數量會標示異常，不能直接建立訂單。</div>
+          <div class="order-edit-note">誠品支援 PDF／JPEG／PNG 進貨單；蔦屋支援 Excel 雙週寄售報表。手機相簿轉成 PNG 時也會先以 OCR 讀取文字。系統只讀取叫貨／訂單數量，不會使用銷售數量或庫存欄位。沒有對應商品代碼時，才會以中文商品名稱關鍵字比對；無法明確辨識的通路、分店、商品或數量會標示異常，不能直接建立訂單。</div>
           <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
-            <div class="form-group" style="min-width:260px;flex:1;"><label class="form-label">補貨檔案</label><input class="form-input" type="file" id="restock-file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,image/jpeg" onchange="inspectRestockFile(this.files?.[0])"></div>
+            <div class="form-group" style="min-width:260px;flex:1;"><label class="form-label">補貨檔案</label><input class="form-input" type="file" id="restock-file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.heic,.heif,image/*" onchange="inspectRestockFile(this.files?.[0])"></div>
             <div class="form-group" style="min-width:180px;"><label class="form-label">辨識通路</label><select class="form-select" id="restock-channel" onchange="renderRestockPreview()"><option value="">自動辨識</option></select></div>
             <button class="btn btn-primary" id="restock-parse-btn" onclick="parseRestockFile()" disabled>解析檔案</button>
           </div>
@@ -1581,7 +1581,7 @@ async function inspectRestockFile(file){
   resetRestockImport(false);
   if(!file)return;
   restockImportState.file=file;
-  restockImportState.format=/\.pdf$/i.test(file.name)?'pdf':/\.(xlsx|xls)$/i.test(file.name)?'xlsx':/\.(jpe?g)$/i.test(file.name)||file.type==='image/jpeg'?'jpeg':'';
+  restockImportState.format=/\.pdf$/i.test(file.name)?'pdf':/\.(xlsx|xls)$/i.test(file.name)?'xlsx':/^image\//i.test(file.type)||/\.(jpe?g|png|heic|heif)$/i.test(file.name)?'image':'';
   restockImportState.channelCode=detectRestockChannel(file.name,restockImportState.format);
   populateRestockChannels();
   const select=document.getElementById('restock-channel');if(select)select.value=restockImportState.channelCode;
@@ -1602,7 +1602,7 @@ async function parseRestockFile(){
   const button=document.getElementById('restock-parse-btn');if(button){button.disabled=true;button.textContent='解析中…';}
   try{
     const channelSelect=document.getElementById('restock-channel');restockImportState.channelCode=String(channelSelect?.value||restockImportState.channelCode||'').trim();
-    restockImportState.parsed=restockImportState.format==='pdf'?await parseEsliteRestockPdf(restockImportState.arrayBuffer,file.name):restockImportState.format==='jpeg'?await parseRestockJpeg(restockImportState.arrayBuffer,file.name):parseTsutayaRestockWorkbook(restockImportState.arrayBuffer,file.name);
+    restockImportState.parsed=restockImportState.format==='pdf'?await parseEsliteRestockPdf(restockImportState.arrayBuffer,file.name):restockImportState.format==='image'?await parseRestockJpeg(restockImportState.arrayBuffer,file.name):parseTsutayaRestockWorkbook(restockImportState.arrayBuffer,file.name);
     if(restockImportState.channelCode)restockImportState.parsed.channelCode=restockImportState.channelCode;
     resolveRestockRows(restockImportState.parsed);
     renderRestockPreview();
@@ -1680,7 +1680,7 @@ async function parseRestockJpeg(buffer,filename){
   const context={branch:detectedBranch||'未辨識分店',sourceOrderNo,deliveryDate,channelCode:detectedChannel};
   const rows=lines.map(line=>parseOcrRestockRow(line,context)).filter(Boolean);
   if(!rows.length)throw new Error('JPEG OCR 找不到商品名稱或條碼，請使用清晰且正面拍攝的補貨單');
-  return {format:'jpeg',channelCode:detectedChannel,sourceOrderNo,deliveryDate,rows,sourceGroups:[{pageNo:1,branch:context.branch,channelCode:detectedChannel,sourceOrderNo,deliveryDate}],ocr:true};
+  return {format:'image',channelCode:detectedChannel,sourceOrderNo,deliveryDate,rows,sourceGroups:[{pageNo:1,branch:context.branch,channelCode:detectedChannel,sourceOrderNo,deliveryDate}],ocr:true};
 }
 function parseTsutayaRestockWorkbook(buffer,filename){
   if(!globalThis.XLSX)throw new Error('Excel 解析元件尚未載入，請重新整理後再試');
